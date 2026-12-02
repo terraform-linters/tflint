@@ -1,6 +1,7 @@
 package langserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/hashicorp/go-version"
 	"github.com/hashicorp/hcl/v2"
@@ -212,17 +214,26 @@ func (h *handler) inspect() (map[string][]lsp.Diagnostic, error) {
 	}
 	h.diagsPaths = []string{}
 
+	files := loader.Files()
 	for _, runner := range runners {
 		for _, issue := range runner.LookupIssues() {
 			path := filepath.Join(h.rootDir, issue.Range.Filename)
 			h.diagsPaths = append(h.diagsPaths, path)
 
+			// Issues reported through module calls carry no source, so read it from the loader.
+			src := issue.Source
+			if src == nil {
+				if file, exists := files[issue.Range.Filename]; exists {
+					src = file.Bytes
+				}
+			}
+
 			diag := lsp.Diagnostic{
 				Message:  issue.Message,
 				Severity: toLSPSeverity(issue.Rule.Severity()),
 				Range: lsp.Range{
-					Start: lsp.Position{Line: issue.Range.Start.Line - 1, Character: issue.Range.Start.Column - 1},
-					End:   lsp.Position{Line: issue.Range.End.Line - 1, Character: issue.Range.End.Column - 1},
+					Start: toLSPPosition(src, issue.Range.Start),
+					End:   toLSPPosition(src, issue.Range.End),
 				},
 			}
 
@@ -235,6 +246,20 @@ func (h *handler) inspect() (map[string][]lsp.Diagnostic, error) {
 	}
 
 	return ret, nil
+}
+
+// toLSPPosition counts UTF-16 code units as LSP expects, not the grapheme clusters HCL columns count.
+func toLSPPosition(src []byte, pos hcl.Pos) lsp.Position {
+	if pos.Byte < 0 || pos.Byte > len(src) || bytes.Count(src[:pos.Byte], []byte{'\n'}) != pos.Line-1 {
+		return lsp.Position{Line: pos.Line - 1, Character: pos.Column - 1}
+	}
+
+	lineStart := bytes.LastIndexByte(src[:pos.Byte], '\n') + 1
+	character := 0
+	for _, r := range string(src[lineStart:pos.Byte]) {
+		character += utf16.RuneLen(r)
+	}
+	return lsp.Position{Line: pos.Line - 1, Character: character}
 }
 
 func uriToPath(uri lsp.DocumentURI) (string, error) {
