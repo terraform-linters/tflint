@@ -15,7 +15,7 @@ import (
 	"github.com/xeipuuv/gojsonschema"
 )
 
-func TestSARIFArtifactLocation(t *testing.T) {
+func Test_sarifArtifactLocation(t *testing.T) {
 	uri := sarifArtifactLocation(filepath.Join("module", "main.tf")).URI
 	if got, want := *uri, "module/main.tf"; got != want {
 		t.Errorf("artifact URI = %q, want %q", got, want)
@@ -26,7 +26,7 @@ func TestSARIFArtifactLocation(t *testing.T) {
 			t.Skip("Windows drive letter")
 		}
 		uri := sarifArtifactLocation(`C:\module\stack #1.tf`).URI
-		if got, want := *uri, "C:/module/stack%20%231.tf"; got != want {
+		if got, want := *uri, "file:///C:/module/stack%20%231.tf"; got != want {
 			t.Errorf("artifact URI = %q, want %q", got, want)
 		}
 	})

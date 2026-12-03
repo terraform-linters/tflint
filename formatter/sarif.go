@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"strings"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/owenrumney/go-sarif/v2/sarif"
@@ -14,11 +15,17 @@ import (
 type sarifFormat struct{ bufferedFormat }
 
 func sarifArtifactLocation(filename string) *sarif.ArtifactLocation {
-	uri := url.URL{Path: filepath.ToSlash(filename)}
-	if filepath.VolumeName(filename) != "" {
-		// Keep the existing volume prefix when escaping the path.
-		return sarif.NewSimpleArtifactLocation(uri.EscapedPath())
+	path := filepath.ToSlash(filename)
+	if filepath.VolumeName(filename) == "" {
+		uri := url.URL{Path: path}
+		return sarif.NewSimpleArtifactLocation(uri.String())
 	}
+
+	// A path with a volume needs the file scheme, or its drive letter parses as a URI scheme.
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	uri := url.URL{Scheme: "file", Path: path}
 	return sarif.NewSimpleArtifactLocation(uri.String())
 }
 
