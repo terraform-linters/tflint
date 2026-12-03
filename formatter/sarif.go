@@ -2,7 +2,9 @@ package formatter
 
 import (
 	"fmt"
+	"net/url"
 	"path/filepath"
+	"strings"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/owenrumney/go-sarif/v2/sarif"
@@ -11,6 +13,21 @@ import (
 )
 
 type sarifFormat struct{ bufferedFormat }
+
+func sarifArtifactLocation(filename string) *sarif.ArtifactLocation {
+	path := filepath.ToSlash(filename)
+	if filepath.VolumeName(filename) == "" {
+		uri := url.URL{Path: path}
+		return sarif.NewSimpleArtifactLocation(uri.String())
+	}
+
+	// A path with a volume needs the file scheme, or its drive letter parses as a URI scheme.
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	uri := url.URL{Scheme: "file", Path: path}
+	return sarif.NewSimpleArtifactLocation(uri.String())
+}
 
 func (sarifFormat) print(f *Formatter, issues tflint.Issues, appErr error, _ map[string][]byte) {
 	report, initErr := sarif.New(sarif.Version210)
@@ -47,7 +64,7 @@ func (sarifFormat) print(f *Formatter, issues tflint.Issues, appErr error, _ map
 		var location *sarif.PhysicalLocation
 		if issue.Range.Filename != "" {
 			location = sarif.NewPhysicalLocation().
-				WithArtifactLocation(sarif.NewSimpleArtifactLocation(filepath.ToSlash(issue.Range.Filename)))
+				WithArtifactLocation(sarifArtifactLocation(issue.Range.Filename))
 
 			if !issue.Range.Empty() {
 				location.WithRegion(
@@ -95,7 +112,7 @@ func (f *Formatter) sarifAddErrors(errRun *sarif.Run, err error) {
 				// in that case, mirroring how issues without a source are handled.
 				if diag.Subject != nil {
 					location := sarif.NewPhysicalLocation().
-						WithArtifactLocation(sarif.NewSimpleArtifactLocation(filepath.ToSlash(diag.Subject.Filename))).
+						WithArtifactLocation(sarifArtifactLocation(diag.Subject.Filename)).
 						WithRegion(
 							sarif.NewRegion().
 								WithByteOffset(diag.Subject.Start.Byte).
