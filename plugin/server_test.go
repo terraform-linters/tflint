@@ -431,8 +431,8 @@ rule "test_in_file" {
 				t.Fatalf("failed to call GetRuleConfigContent: %s", err)
 			}
 
-			if string(sources[".tflint.hcl"]) != string(config) {
-				t.Fatalf("failed to match returned file: %s", sources[".tflint.hcl"])
+			if string(sources["/.tflint.hcl"]) != string(config) {
+				t.Fatalf("failed to match returned file: %s", sources["/.tflint.hcl"])
 			}
 
 			opts := cmp.Options{

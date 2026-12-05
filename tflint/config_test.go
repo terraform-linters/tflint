@@ -239,7 +239,7 @@ plugin "terraform" {
 			name: "file not found",
 			file: "not_found.hcl",
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != "failed to load file: open not_found.hcl: file does not exist"
+				return err == nil || err.Error() != "failed to load file: open /not_found.hcl: file does not exist"
 			},
 		},
 		{
@@ -249,7 +249,7 @@ plugin "terraform" {
 				"TFLINT_CONFIG_FILE": "not_found.hcl",
 			},
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != "failed to load file: open not_found.hcl: file does not exist"
+				return err == nil || err.Error() != "failed to load file: open /not_found.hcl: file does not exist"
 			},
 		},
 		{
@@ -259,7 +259,7 @@ plugin "terraform" {
 				"syntax_error.hcl": `}`,
 			},
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != "syntax_error.hcl:1,1-2: Argument or block definition required; An argument or block definition is required here."
+				return err == nil || err.Error() != "/syntax_error.hcl:1,1-2: Argument or block definition required; An argument or block definition is required here."
 			},
 		},
 		{
@@ -272,7 +272,7 @@ rule "aws_instance_invalid_type" "myrule" {
 }`,
 			},
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != "invalid.hcl:2,34-42: Extraneous label for rule; Only 1 labels (name) are expected for rule blocks."
+				return err == nil || err.Error() != "/invalid.hcl:2,34-42: Extraneous label for rule; Only 1 labels (name) are expected for rule blocks."
 			},
 		},
 		{
@@ -494,7 +494,7 @@ tflint {
 }`,
 			},
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != fmt.Sprintf(`config.hcl:3,22-30: Unsupported TFLint version; This config does not support the currently used TFLint version %s. Please update to another supported version or change the version requirement.`, Version)
+				return err == nil || err.Error() != fmt.Sprintf(`/config.hcl:3,22-30: Unsupported TFLint version; This config does not support the currently used TFLint version %s. Please update to another supported version or change the version requirement.`, Version)
 			},
 		},
 		{
@@ -511,7 +511,7 @@ tflint {
 }`,
 			},
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != `config.hcl:6,1-7: Multiple "tflint" blocks are not allowed; The "tflint" block is already found in config.hcl:2,1-7, but found the second one.`
+				return err == nil || err.Error() != `/config.hcl:6,1-7: Multiple "tflint" blocks are not allowed; The "tflint" block is already found in /config.hcl:2,1-7, but found the second one.`
 			},
 		},
 		{
@@ -1546,7 +1546,7 @@ plugin "terraform" {
 }`,
 			},
 			wantSources: map[string]string{
-				"config.hcl": `config {
+				"/config.hcl": `config {
   format = "compact"
 }
 
@@ -1575,7 +1575,7 @@ plugin "terraform" {
 }`,
 			},
 			wantSources: map[string]string{
-				"config.json": `{
+				"/config.json": `{
   "config": {
     "format": "json"
   },
@@ -1601,7 +1601,7 @@ plugin "terraform" {
 }`,
 			},
 			wantSources: map[string]string{
-				".tflint.json": `{
+				"/.tflint.json": `{
   "config": {
     "force": true
   }
@@ -1623,7 +1623,7 @@ plugin "terraform" {
 }`,
 			},
 			wantSources: map[string]string{
-				"user.json": `{
+				"/user.json": `{
   "rule": {
     "terraform_unused_declarations": {
       "enabled": false
