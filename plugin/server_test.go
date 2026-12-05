@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -431,8 +432,8 @@ rule "test_in_file" {
 				t.Fatalf("failed to call GetRuleConfigContent: %s", err)
 			}
 
-			if string(sources[".tflint.hcl"]) != string(config) {
-				t.Fatalf("failed to match returned file: %s", sources[".tflint.hcl"])
+			if string(sources[filepath.FromSlash("/.tflint.hcl")]) != string(config) {
+				t.Fatalf("failed to match returned file: %s", sources[filepath.FromSlash("/.tflint.hcl")])
 			}
 
 			opts := cmp.Options{
