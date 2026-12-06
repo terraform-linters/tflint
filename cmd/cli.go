@@ -96,6 +96,10 @@ func (cli *CLI) Run(args []string) int {
 		cli.formatter.Print(tflint.Issues{}, fmt.Errorf("Command line arguments support was dropped in v0.47. Use --chdir or --filter instead."), map[string][]byte{})
 		return ExitCodeError
 	}
+	if opts.Lock && !opts.Init {
+		cli.formatter.Print(tflint.Issues{}, fmt.Errorf("--lock option must be used with --init"), map[string][]byte{})
+		return ExitCodeError
+	}
 	if opts.MaxWorkers != nil && *opts.MaxWorkers <= 0 {
 		cli.formatter.Print(tflint.Issues{}, fmt.Errorf("Max workers should be greater than 0"), map[string][]byte{})
 		return ExitCodeError

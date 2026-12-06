@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/google/go-github/v81/github"
@@ -96,7 +98,44 @@ var (
 )
 
 // Install fetches the release from GitHub and puts the binary in the plugin directory.
-// This installation process will automatically check the checksum of the downloaded zip file.
+// This is a shorthand for FetchRelease and Release.Install without a lockfile.
+// If the signature is not fully verified, the plugin is installed and
+// ErrPluginNotVerified or ErrLegacySigningKeyUsed is returned.
+func (c *InstallConfig) Install() (string, error) {
+	release, err := c.FetchRelease(nil)
+	if err != nil {
+		return "", err
+	}
+	defer release.Close()
+
+	path, err := release.Install()
+	if err != nil {
+		return "", err
+	}
+	return path, release.Warning
+}
+
+// Release is a plugin release fetched from GitHub and verified by FetchRelease.
+// It holds the lock entry of the release and the resources needed to install it.
+// It is the caller's responsibility to call Close to remove temporary files.
+type Release struct {
+	// Entry is the lock entry of the release that should be recorded in the lockfile.
+	// It always contains the binary hash for the current platform.
+	Entry *LockedPlugin
+	// Warning is ErrPluginNotVerified or ErrLegacySigningKeyUsed if the signature
+	// of the release is not fully verified. Otherwise, it is nil.
+	Warning error
+
+	config      *InstallConfig
+	client      *github.Client
+	assets      map[string]*github.ReleaseAsset
+	checksummer *Checksummer
+	// zipFile is the downloaded and verified zip file. nil if not downloaded yet.
+	zipFile *os.File
+}
+
+// FetchRelease fetches the release from GitHub, verifies it, and returns
+// the lock entry of the release. It does not install anything.
 // The release must always contain a checksum file and meet the following conventions:
 //
 //   - The release must be tagged with a name like v1.1.1
@@ -106,7 +145,143 @@ var (
 //   - The checksum file must contain a sha256 hash and filename
 //
 // If possible, verify the signature to ensure that the checksum file has not been tampered with.
-func (c *InstallConfig) Install() (string, error) {
+//
+// Binary hashes for all platforms are taken from checksums.txt if available.
+// Otherwise, the zip file for the current platform is downloaded to calculate
+// the binary hash, and it is reused by Release.Install.
+//
+// If a lock entry is passed, the release is verified against it:
+//
+//   - The source repository ID must match the locked one
+//   - If the version matches, the binary hashes must match the locked ones.
+//     Locked hashes for other platforms are kept in the returned entry.
+func (c *InstallConfig) FetchRelease(locked *LockedPlugin) (*Release, error) {
+	ctx := context.Background()
+	client, err := newGitHubClient(ctx, c)
+	if err != nil {
+		return nil, fmt.Errorf("Failed to create GitHub client: %s", err)
+	}
+
+	// Verify the repository ID before downloading anything
+	repo, err := c.fetchRepository(ctx, client)
+	if err != nil {
+		return nil, fmt.Errorf("Failed to get GitHub repository metadata: %s", err)
+	}
+	if err := locked.verifyRepositoryID(repo.GetID()); err != nil {
+		return nil, err
+	}
+
+	assets, checksum, attestations, err := c.fetchFromGitHub(ctx, client)
+	if err != nil {
+		return nil, err
+	}
+	release := &Release{config: c, client: client, assets: assets}
+
+	sigchecker := NewSignatureChecker(c)
+	sigMode := c.signatureMode(repo, attestations, sigchecker)
+	switch sigMode {
+	case SignatureModeAttestation:
+		log.Printf("[DEBUG] Verifying using artifact attestations")
+		if err := sigchecker.VerifyAttestations(bytes.NewReader(checksum), attestations); err != nil {
+			return nil, fmt.Errorf("Failed to check checksums.txt signature: %s", err)
+		}
+		log.Printf("[DEBUG] Verified signature successfully")
+
+	case SignatureModePGP:
+		log.Printf("[DEBUG] Download checksums.txt.sig")
+		signatureFile, err := c.downloadToTempFile(ctx, client, assets["checksums.txt.sig"])
+		if signatureFile != nil {
+			defer os.Remove(signatureFile.Name())
+		}
+		if err != nil {
+			return nil, fmt.Errorf("Failed to download checksums.txt.sig: %s", err)
+		}
+
+		log.Printf("[DEBUG] Verifying using PGP signing key")
+		if err := sigchecker.VerifyPGPSignature(bytes.NewReader(checksum), signatureFile); err != nil {
+			return nil, fmt.Errorf("Failed to check checksums.txt signature: %s", err)
+		}
+		log.Printf("[DEBUG] Verified signature successfully")
+
+		// If using built-in signing key, a warning will be shown.
+		if sigchecker.GetSigningKey() == builtinSigningKey {
+			release.Warning = ErrLegacySigningKeyUsed
+		}
+
+	case SignatureModeNone:
+		log.Printf("[DEBUG] Skipping signature verification")
+		release.Warning = ErrPluginNotVerified
+
+	default:
+		panic(fmt.Sprintf("never happened. signature=%s", sigMode))
+	}
+
+	release.checksummer, err = NewChecksummer(bytes.NewReader(checksum))
+	if err != nil {
+		return nil, fmt.Errorf("Failed to parse checksums file: %s", err)
+	}
+
+	hashes := release.checksummer.binaryHashes(c.Name)
+	platform := currentPlatform()
+	if _, exists := hashes[platform]; !exists {
+		log.Printf("[DEBUG] No binary hash for %s found in checksums.txt. Calculate the hash from the downloaded binary", platform)
+		binaryHash, err := release.hashBinary()
+		if err != nil {
+			release.Close()
+			return nil, err
+		}
+		hashes[platform] = binaryHash
+	}
+
+	release.Entry, err = c.newLockedPlugin(locked, repo.GetID(), hashes)
+	if err != nil {
+		release.Close()
+		return nil, err
+	}
+	return release, nil
+}
+
+// newLockedPlugin returns a new lock entry with the given hashes.
+// If the passed lock entry has the same version, the hashes must match
+// the locked ones. Locked hashes for other platforms are kept.
+func (c *InstallConfig) newLockedPlugin(locked *LockedPlugin, repositoryID int64, hashes map[string]string) (*LockedPlugin, error) {
+	if locked != nil && locked.Version == c.Version {
+		for _, platform := range slices.Sorted(maps.Keys(locked.Hashes)) {
+			lockedHash := locked.Hashes[platform]
+			hash, exists := hashes[platform]
+			if !exists {
+				hashes[platform] = lockedHash
+				continue
+			}
+			if hash != lockedHash {
+				return nil, fmt.Errorf(`The hash of the "%s" plugin binary for %s does not match the lockfile: locked=%s, actual=%s. The release may have been tampered with`, c.Source, platform, lockedHash, hash)
+			}
+		}
+	}
+
+	return &LockedPlugin{
+		Source:       c.Source,
+		Version:      c.Version,
+		RepositoryID: repositoryID,
+		Hashes:       hashes,
+	}, nil
+}
+
+// verifyRepositoryID checks that the given repository ID matches the locked one.
+// If the receiver is nil (not locked), it always succeeds.
+func (p *LockedPlugin) verifyRepositoryID(id int64) error {
+	if p == nil || p.RepositoryID == id {
+		return nil
+	}
+	return fmt.Errorf(`The repository ID of "%s" does not match the lockfile: locked=%d, actual=%d. The repository may have been deleted and recreated by someone else. If this change is expected, remove the plugin entry from the lockfile and run "tflint --init" again`, p.Source, p.RepositoryID, id)
+}
+
+// Install puts the plugin binary in the plugin directory.
+// The binary is extracted to a temporary file first, and moved to the install path
+// only after verifying the binary hash against the lock entry, so that binaries
+// failing the verification are never installed.
+func (r *Release) Install() (string, error) {
+	c := r.config
 	dir, err := getPluginDir(c.globalConfig)
 	if err != nil {
 		return "", fmt.Errorf("Failed to get plugin dir: %w", err)
@@ -118,86 +293,105 @@ func (c *InstallConfig) Install() (string, error) {
 		return "", fmt.Errorf("Failed to mkdir to %s: %w", filepath.Dir(path), err)
 	}
 
-	ctx := context.Background()
-	client, err := newGitHubClient(ctx, c)
-	if err != nil {
-		return "", fmt.Errorf("Failed to create GitHub client: %s", err)
+	tmpPath, err := r.extractBinary(filepath.Dir(path))
+	if tmpPath != "" {
+		defer os.Remove(tmpPath)
 	}
-
-	assets, checksum, attestations, repo, err := c.fetchFromGitHub(ctx, client)
 	if err != nil {
 		return "", err
 	}
-
-	var legacyKeyUsed bool
-	sigchecker := NewSignatureChecker(c)
-	sigMode := c.signatureMode(repo, attestations, sigchecker)
-	switch sigMode {
-	case SignatureModeAttestation:
-		log.Printf("[DEBUG] Verifying using artifact attestations")
-		if err := sigchecker.VerifyAttestations(bytes.NewReader(checksum), attestations); err != nil {
-			return "", fmt.Errorf("Failed to check checksums.txt signature: %s", err)
-		}
-		log.Printf("[DEBUG] Verified signature successfully")
-
-	case SignatureModePGP:
-		log.Printf("[DEBUG] Download checksums.txt.sig")
-		signatureFile, err := c.downloadToTempFile(ctx, client, assets["checksums.txt.sig"])
-		if signatureFile != nil {
-			defer os.Remove(signatureFile.Name())
-		}
-		if err != nil {
-			return "", fmt.Errorf("Failed to download checksums.txt.sig: %s", err)
-		}
-
-		log.Printf("[DEBUG] Verifying using PGP signing key")
-		if err := sigchecker.VerifyPGPSignature(bytes.NewReader(checksum), signatureFile); err != nil {
-			return "", fmt.Errorf("Failed to check checksums.txt signature: %s", err)
-		}
-		log.Printf("[DEBUG] Verified signature successfully")
-
-		// If using built-in signing key, a warning will be shown.
-		if sigchecker.GetSigningKey() == builtinSigningKey {
-			legacyKeyUsed = true
-		}
-
-	case SignatureModeNone:
-		log.Printf("[DEBUG] Skipping signature verification")
-
-	default:
-		panic(fmt.Sprintf("never happened. signature=%s", sigMode))
-	}
-
-	log.Printf("[DEBUG] Download %s", c.AssetName())
-	zipFile, err := c.downloadToTempFile(ctx, client, assets[c.AssetName()])
-	if zipFile != nil {
-		defer os.Remove(zipFile.Name())
-	}
+	binaryHash, err := r.checksummer.HashFile(tmpPath)
 	if err != nil {
-		return "", fmt.Errorf("Failed to download %s: %s", c.AssetName(), err)
+		return "", fmt.Errorf("Failed to calculate the hash of the plugin binary: %s", err)
+	}
+	platform := currentPlatform()
+	if expected := r.Entry.Hashes[platform]; binaryHash != expected {
+		return "", fmt.Errorf(`The hash of the "%s" plugin binary for %s does not match the expected one: expected=%s, actual=%s`, c.Source, platform, expected, binaryHash)
 	}
 
-	checksummer, err := NewChecksummer(bytes.NewReader(checksum))
-	if err != nil {
-		return "", fmt.Errorf("Failed to parse checksums file: %s", err)
+	if err := os.Chmod(tmpPath, 0o755); err != nil {
+		return "", fmt.Errorf("Failed to change the permission of %s: %s", tmpPath, err)
 	}
-	if err = checksummer.Verify(c.AssetName(), zipFile); err != nil {
-		return "", fmt.Errorf("Failed to verify checksums: %s", err)
-	}
-	log.Printf("[DEBUG] Matched checksum successfully")
-
-	if err = extractFileFromZipFile(zipFile, path); err != nil {
-		return "", fmt.Errorf("Failed to extract binary from %s: %s", c.AssetName(), err)
+	if err := os.Rename(tmpPath, path); err != nil {
+		return "", fmt.Errorf("Failed to move the plugin binary to %s: %s", path, err)
 	}
 
 	log.Printf("[DEBUG] Installed %s successfully", path)
-	if sigMode == SignatureModeNone {
-		return path, ErrPluginNotVerified
-	}
-	if legacyKeyUsed {
-		return path, ErrLegacySigningKeyUsed
-	}
 	return path, nil
+}
+
+// Close removes temporary files.
+func (r *Release) Close() {
+	if r.zipFile != nil {
+		r.zipFile.Close()
+		os.Remove(r.zipFile.Name())
+		r.zipFile = nil
+	}
+}
+
+// hashBinary returns the hash of the plugin binary for the current platform.
+func (r *Release) hashBinary() (string, error) {
+	tmpPath, err := r.extractBinary("")
+	if tmpPath != "" {
+		defer os.Remove(tmpPath)
+	}
+	if err != nil {
+		return "", err
+	}
+	binaryHash, err := r.checksummer.HashFile(tmpPath)
+	if err != nil {
+		return "", fmt.Errorf("Failed to calculate the hash of the plugin binary: %s", err)
+	}
+	return binaryHash, nil
+}
+
+// extractBinary extracts the plugin binary from the zip file to a temporary file
+// in the given directory (the default directory for temporary files if empty).
+// The zip file is downloaded and verified if not downloaded yet.
+// It is the caller's responsibility to remove the returned file.
+func (r *Release) extractBinary(dir string) (string, error) {
+	c := r.config
+	if err := r.downloadZip(); err != nil {
+		return "", err
+	}
+
+	name := filepath.Base(c.InstallPath() + fileExt())
+	tmpFile, err := os.CreateTemp(dir, name+".*.tmp")
+	if err != nil {
+		return "", fmt.Errorf("Failed to create a temporary file: %s", err)
+	}
+	tmpPath := tmpFile.Name()
+	tmpFile.Close()
+
+	if err = extractFileFromZipFile(r.zipFile, name, tmpPath); err != nil {
+		return tmpPath, fmt.Errorf("Failed to extract binary from %s: %s", c.AssetName(), err)
+	}
+	return tmpPath, nil
+}
+
+// downloadZip downloads the zip file for the current platform and verifies it
+// against checksums.txt. It does nothing if the zip file is already downloaded.
+func (r *Release) downloadZip() error {
+	if r.zipFile != nil {
+		return nil
+	}
+	c := r.config
+
+	log.Printf("[DEBUG] Download %s", c.AssetName())
+	zipFile, err := c.downloadToTempFile(context.Background(), r.client, r.assets[c.AssetName()])
+	if zipFile != nil {
+		r.zipFile = zipFile
+	}
+	if err != nil {
+		r.Close()
+		return fmt.Errorf("Failed to download %s: %s", c.AssetName(), err)
+	}
+	if err = r.checksummer.Verify(c.AssetName(), zipFile); err != nil {
+		r.Close()
+		return fmt.Errorf("Failed to verify checksums: %s", err)
+	}
+	log.Printf("[DEBUG] Matched checksum successfully")
+	return nil
 }
 
 func (c *InstallConfig) signatureMode(repo *github.Repository, attestations []*github.Attestation, sigchecker *SignatureChecker) SignatureMode {
@@ -231,10 +425,10 @@ func (c *InstallConfig) shouldVerifyAttestations(repo *github.Repository, attest
 	return len(attestations) > 0
 }
 
-func (c *InstallConfig) fetchFromGitHub(ctx context.Context, client *github.Client) (map[string]*github.ReleaseAsset, []byte, []*github.Attestation, *github.Repository, error) {
+func (c *InstallConfig) fetchFromGitHub(ctx context.Context, client *github.Client) (map[string]*github.ReleaseAsset, []byte, []*github.Attestation, error) {
 	assets, err := c.fetchReleaseAssets(ctx, client)
 	if err != nil {
-		return nil, nil, nil, nil, fmt.Errorf("Failed to fetch GitHub releases: %w", err)
+		return nil, nil, nil, fmt.Errorf("Failed to fetch GitHub releases: %w", err)
 	}
 
 	log.Printf("[DEBUG] Download checksums.txt")
@@ -243,17 +437,17 @@ func (c *InstallConfig) fetchFromGitHub(ctx context.Context, client *github.Clie
 		defer os.Remove(checksumsFile.Name())
 	}
 	if err != nil {
-		return assets, nil, nil, nil, fmt.Errorf("Failed to download checksums.txt: %s", err)
+		return assets, nil, nil, fmt.Errorf("Failed to download checksums.txt: %s", err)
 	}
 	checksum, err := io.ReadAll(checksumsFile)
 	if err != nil {
-		return assets, nil, nil, nil, fmt.Errorf("Failed to read checksums.txt: %s", err)
+		return assets, nil, nil, fmt.Errorf("Failed to read checksums.txt: %s", err)
 	}
 
 	// GitHub Enterprise Server does not support Artifact Attestations
 	if c.SourceHost != defaultSourceHost {
 		log.Printf("[DEBUG] Artifact attestations are not supported on GitHub Enterprise Server and will be ignored")
-		return assets, checksum, nil, nil, nil
+		return assets, checksum, nil, nil
 	}
 	attestations, err := c.fetchArtifactAttestations(ctx, client, checksum)
 	if err != nil {
@@ -261,18 +455,13 @@ func (c *InstallConfig) fetchFromGitHub(ctx context.Context, client *github.Clie
 		// continue with the remaining verification flow.
 		if isIgnorableAttestationError(err) {
 			log.Printf("[DEBUG] Artifact attestations unavailable and will be ignored: %s", err)
-			return assets, checksum, nil, nil, nil
+			return assets, checksum, nil, nil
 		} else {
-			return assets, checksum, nil, nil, fmt.Errorf("Failed to download artifact attestations: %s", err)
+			return assets, checksum, nil, fmt.Errorf("Failed to download artifact attestations: %s", err)
 		}
 	}
 
-	repo, err := c.fetchRepository(ctx, client)
-	if err != nil {
-		return assets, checksum, attestations, nil, fmt.Errorf("Failed to get GitHub repository metadata: %s", err)
-	}
-
-	return assets, checksum, attestations, repo, nil
+	return assets, checksum, attestations, nil
 }
 
 // fetchRepository fetches GitHub repository metadata.
@@ -470,7 +659,8 @@ func (c *InstallConfig) getGitHubToken() string {
 	return ""
 }
 
-func extractFileFromZipFile(zipFile *os.File, savePath string) error {
+// extractFileFromZipFile extracts the file with the given name from the zip file to savePath.
+func extractFileFromZipFile(zipFile *os.File, name string, savePath string) error {
 	zipFileStat, err := zipFile.Stat()
 	if err != nil {
 		return err
@@ -483,7 +673,7 @@ func extractFileFromZipFile(zipFile *os.File, savePath string) error {
 	var reader io.ReadCloser
 	for _, f := range zipReader.File {
 		log.Printf("[DEBUG] file found in zip: %s", f.Name)
-		if f.Name != filepath.Base(savePath) {
+		if f.Name != name {
 			continue
 		}
 
@@ -495,7 +685,7 @@ func extractFileFromZipFile(zipFile *os.File, savePath string) error {
 		break
 	}
 	if reader == nil {
-		return fmt.Errorf("file not found. Does the zip contain %s ?", filepath.Base(savePath))
+		return fmt.Errorf("file not found. Does the zip contain %s ?", name)
 	}
 
 	file, err := os.OpenFile(savePath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o755)
