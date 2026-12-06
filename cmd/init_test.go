@@ -222,7 +222,9 @@ lockfile_version = 1
 
 	t.Run("create lockfile", func(t *testing.T) {
 		stdout := runInit(t)
-		assertOutput(t, stdout, `Installing "foo" plugin...`, "Created lockfile .tflint.lock.hcl", `Installed "foo"`)
+		if stdout != fmt.Sprintf("Installing \"foo\" plugin...\nThe plugin signature verification is disabled. Please be aware that disabling verification can pose security risks\nInstalled \"foo\" (source: %s/owner/tflint-ruleset-foo, version: 0.1.0)\n", host) {
+			t.Fatalf("unexpected output: %s", stdout)
+		}
 		if got := readFile(t, ".tflint.lock.hcl"); got != wantLockfile {
 			t.Fatalf("unexpected lockfile:\n%s", got)
 		}
@@ -316,7 +318,7 @@ lockfile_version = 1
 
 		// Only the newly installed plugin is recorded
 		stdout := runInit(t)
-		assertOutput(t, stdout, `Installing "bar" plugin...`, "Updated lockfile .tflint.lock.hcl")
+		assertOutput(t, stdout, `Installing "bar" plugin...`, `Installed "bar"`)
 		if strings.Contains(stdout, `"foo"`) {
 			t.Fatalf("the installed plugin must be left untouched, but got: %s", stdout)
 		}
@@ -333,7 +335,7 @@ lockfile_version = 1
 		}
 
 		stdout := runInit(t)
-		assertOutput(t, stdout, `Installing "baz" plugin...`, "Created lockfile .tflint.lock.hcl")
+		assertOutput(t, stdout, `Installing "baz" plugin...`, `Installed "baz"`)
 		if got := readFile(t, ".tflint.lock.hcl"); got != lockfileHeader+lockEntry("baz") {
 			t.Fatalf("unexpected lockfile:\n%s", got)
 		}
@@ -390,7 +392,7 @@ lockfile_version = 1
 			t.Fatalf("expected a hash mismatch error, but got: %s", stderr)
 		}
 		// The lockfile records all plugins to be installed before installation
-		assertOutput(t, stdout, "Created lockfile .tflint.lock.hcl", `Installed "bar"`)
+		assertOutput(t, stdout, `Installing "bar" plugin...`, `Installed "bar"`, `Installing "broken" plugin...`)
 		lockfile := readFile(t, ".tflint.lock.hcl")
 		for _, name := range []string{"bar", "broken"} {
 			if !strings.Contains(lockfile, fmt.Sprintf(`plugin "%s/owner/tflint-ruleset-%s"`, host, name)) {
@@ -416,7 +418,7 @@ lockfile_version = 1
 		if status != ExitCodeOK {
 			t.Fatalf("unexpected status %d: stdout=%s, stderr=%s", status, stdout, stderr)
 		}
-		assertOutput(t, stdout, `Locking "bar" plugin...`, `Locking "foo" plugin...`, "Updated lockfile .tflint.lock.hcl")
+		assertOutput(t, stdout, `Locking "bar" plugin...`, `Locking "foo" plugin...`)
 		if got := readFile(t, ".tflint.lock.hcl"); got != lockfileHeader+lockEntry("bar")+lockEntry("foo") {
 			t.Fatalf("unexpected lockfile:\n%s", got)
 		}
@@ -427,13 +429,6 @@ lockfile_version = 1
 		if pluginInstalled("bar") || pluginInstalled("foo") {
 			t.Fatal("plugins must not be installed")
 		}
-
-		// Run again without changes
-		status, stdout, stderr = run(t, "--init", "--lock")
-		if status != ExitCodeOK {
-			t.Fatalf("unexpected status %d: stdout=%s, stderr=%s", status, stdout, stderr)
-		}
-		assertOutput(t, stdout, "Lockfile .tflint.lock.hcl is up to date")
 
 		// Plugins are installed verifying against the lockfile
 		stdout = runInit(t)
@@ -452,7 +447,7 @@ lockfile_version = 1
 		if status != ExitCodeOK {
 			t.Fatalf("unexpected status %d: stdout=%s, stderr=%s", status, stdout, stderr)
 		}
-		assertOutput(t, stdout, "Created lockfile .tflint.lock.hcl")
+		assertOutput(t, stdout, `Locking "foo" plugin...`)
 		if got := readFile(t, ".tflint.lock.hcl"); got != wantLockfile {
 			t.Fatalf("unexpected lockfile:\n%s", got)
 		}

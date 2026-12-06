@@ -67,7 +67,6 @@ If you want to change the plugin directory, you can change this with the [`plugi
 ```console
 $ tflint --init
 Installing "foo" plugin...
-Created lockfile .tflint.lock.hcl
 Installed "foo" (source: github.com/org/tflint-ruleset-foo, version: 0.1.0)
 ```
 
@@ -140,7 +139,6 @@ Plugins without `source` and `version` (manual installation and the bundled plug
 $ tflint --init --lock
 Locking "foo" plugin...
 Locking "bar" plugin...
-Updated lockfile .tflint.lock.hcl
 ```
 
 Existing entries are verified in the same way as `tflint --init`, so this does not reset the trust of the locked plugins. If you need to trust a plugin again (e.g. the repository was recreated), remove the entry from the lockfile before running the command. If any plugin fails, the lockfile is not written.

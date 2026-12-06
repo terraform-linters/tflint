@@ -117,21 +117,15 @@ func (cli *CLI) installPlugins(opts Options, wd string, cfg *tflint.Config, plug
 			}
 		}
 
-		if opts.Recursive {
-			fmt.Fprintf(cli.outStream, "Installing \"%s\" plugin in %s...\n", pluginCfg.Name, wd)
-		} else {
-			fmt.Fprintf(cli.outStream, "Installing \"%s\" plugin...\n", pluginCfg.Name)
-		}
-
 		var locked *plugin.LockedPlugin
 		if lockfile != nil {
 			locked = lockfile.Plugins[pluginCfg.Source]
 		}
 		release, err := installCfg.FetchRelease(locked)
 		if err != nil {
+			cli.printInstalling(opts, wd, pluginCfg)
 			return false, fmt.Errorf("Failed to install a plugin; %w", err)
 		}
-		cli.printSignatureWarning(installCfg, release.Warning)
 
 		targets = append(targets, pluginCfg)
 		releases = append(releases, release)
@@ -142,19 +136,20 @@ func (cli *CLI) installPlugins(opts Options, wd string, cfg *tflint.Config, plug
 
 	// The lockfile is not available if there is no config file
 	if lockfilePath != "" {
-		created := lockfile == nil
-		if created {
+		if lockfile == nil {
 			lockfile = plugin.NewLockfile(lockfilePath)
 		}
 		for _, release := range releases {
 			lockfile.Plugins[release.Entry.Source] = release.Entry
 		}
-		if _, err := cli.saveLockfile(lockfile, created); err != nil {
+		if _, err := lockfile.Save(); err != nil {
 			return false, err
 		}
 	}
 
 	for i, release := range releases {
+		cli.printInstalling(opts, wd, targets[i])
+		cli.printSignatureWarning(plugin.NewInstallConfig(cfg, targets[i]), release.Warning)
 		if _, err := release.Install(); err != nil {
 			return false, fmt.Errorf("Failed to install a plugin; %w", err)
 		}
@@ -199,36 +194,20 @@ func (cli *CLI) lockPlugins(opts Options, wd string, cfg *tflint.Config, plugins
 		entries[pluginCfg.Source] = release.Entry
 	}
 
-	created := lockfile == nil
-	if created {
+	if lockfile == nil {
 		lockfile = plugin.NewLockfile(lockfilePath)
 	}
 	lockfile.Plugins = entries
-	written, err := cli.saveLockfile(lockfile, created)
-	if err != nil {
-		return err
-	}
-	if !written {
-		fmt.Fprintf(cli.outStream, "Lockfile %s is up to date\n", lockfile.Path())
-	}
-	return nil
+	_, err := lockfile.Save()
+	return err
 }
 
-// saveLockfile writes the lockfile if it has been changed.
-// Returns true if the lockfile was written.
-func (cli *CLI) saveLockfile(lockfile *plugin.Lockfile, created bool) (bool, error) {
-	written, err := lockfile.Save()
-	if err != nil {
-		return false, err
+func (cli *CLI) printInstalling(opts Options, wd string, pluginCfg *tflint.PluginConfig) {
+	if opts.Recursive {
+		fmt.Fprintf(cli.outStream, "Installing \"%s\" plugin in %s...\n", pluginCfg.Name, wd)
+	} else {
+		fmt.Fprintf(cli.outStream, "Installing \"%s\" plugin...\n", pluginCfg.Name)
 	}
-	if written {
-		if created {
-			fmt.Fprintf(cli.outStream, "Created lockfile %s\n", lockfile.Path())
-		} else {
-			fmt.Fprintf(cli.outStream, "Updated lockfile %s\n", lockfile.Path())
-		}
-	}
-	return written, nil
 }
 
 func (cli *CLI) printSignatureWarning(installCfg *plugin.InstallConfig, warning error) {
