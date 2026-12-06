@@ -75,7 +75,7 @@ func (r *fakeRelease) checksums(zipFile []byte) []byte {
 
 // fakeGitHubServer starts a fake GitHub Enterprise Server API serving the given release.
 // It replaces http.DefaultTransport to trust the test server certificate.
-// Returns the server host and a pointer to the number of asset downloads.
+// Returns the server host and a pointer to the number of zip file downloads.
 func fakeGitHubServer(t *testing.T, release *fakeRelease) (string, *int) {
 	t.Helper()
 
@@ -108,7 +108,9 @@ func fakeGitHubServer(t *testing.T, release *fakeRelease) (string, *int) {
 			http.NotFound(w, r)
 			return
 		}
-		downloads++
+		if id == 2 {
+			downloads++
+		}
 		w.Header().Set("Content-Type", "application/octet-stream")
 		_, _ = w.Write(assets[id])
 	})
@@ -161,10 +163,12 @@ func TestInstall_lockfile(t *testing.T) {
 		release *fakeRelease
 		version string
 		// locked is a function to build the lock entry because the source depends on the server host
-		locked    func(source string) *LockedPlugin
-		want      func(source string) *LockedPlugin
-		wantErr   string
-		downloads int
+		locked func(source string) *LockedPlugin
+		want   func(source string) *LockedPlugin
+		// fetchDownloads is the number of zip downloads in FetchRelease
+		fetchDownloads int
+		fetchErr       string
+		installErr     string
 	}{
 		{
 			name:    "no lock entry with binary hashes",
@@ -176,7 +180,7 @@ func TestInstall_lockfile(t *testing.T) {
 					"other_arch":      otherHash,
 				}}
 			},
-			downloads: 2,
+			fetchDownloads: 0,
 		},
 		{
 			name:    "no lock entry without binary hashes",
@@ -187,7 +191,7 @@ func TestInstall_lockfile(t *testing.T) {
 					currentPlatform(): binaryHash,
 				}}
 			},
-			downloads: 2,
+			fetchDownloads: 1,
 		},
 		{
 			name:    "lock entry matches",
@@ -205,7 +209,7 @@ func TestInstall_lockfile(t *testing.T) {
 					"other_arch":      otherHash,
 				}}
 			},
-			downloads: 2,
+			fetchDownloads: 0,
 		},
 		{
 			name:    "lock entry without the current platform",
@@ -222,7 +226,7 @@ func TestInstall_lockfile(t *testing.T) {
 					"other_arch":      otherHash,
 				}}
 			},
-			downloads: 2,
+			fetchDownloads: 1,
 		},
 		{
 			name:    "hash for the current platform does not match",
@@ -233,8 +237,8 @@ func TestInstall_lockfile(t *testing.T) {
 					currentPlatform(): tampered,
 				}}
 			},
-			wantErr:   fmt.Sprintf("plugin binary for %s does not match the lockfile", currentPlatform()),
-			downloads: 2,
+			fetchDownloads: 1,
+			fetchErr:       fmt.Sprintf("plugin binary for %s does not match the lockfile", currentPlatform()),
 		},
 		{
 			name:    "hash for another platform does not match",
@@ -246,8 +250,8 @@ func TestInstall_lockfile(t *testing.T) {
 					"other_arch":      tampered,
 				}}
 			},
-			wantErr:   "plugin binary for other_arch does not match the lockfile",
-			downloads: 2,
+			fetchDownloads: 0,
+			fetchErr:       "plugin binary for other_arch does not match the lockfile",
 		},
 		{
 			name:    "repository ID does not match",
@@ -258,8 +262,8 @@ func TestInstall_lockfile(t *testing.T) {
 					currentPlatform(): binaryHash,
 				}}
 			},
-			wantErr:   "does not match the lockfile: locked=123, actual=456",
-			downloads: 0,
+			fetchDownloads: 0,
+			fetchErr:       "does not match the lockfile: locked=123, actual=456",
 		},
 		{
 			name:    "version upgrade",
@@ -276,7 +280,7 @@ func TestInstall_lockfile(t *testing.T) {
 					currentPlatform(): binaryHash,
 				}}
 			},
-			downloads: 2,
+			fetchDownloads: 1,
 		},
 		{
 			name:    "version upgrade with another repository ID",
@@ -287,17 +291,23 @@ func TestInstall_lockfile(t *testing.T) {
 					currentPlatform(): binaryHash,
 				}}
 			},
-			wantErr:   "does not match the lockfile: locked=123, actual=456",
-			downloads: 0,
+			fetchDownloads: 0,
+			fetchErr:       "does not match the lockfile: locked=123, actual=456",
 		},
 		{
 			name: "binary does not match checksums.txt",
 			release: &fakeRelease{repositoryID: 123, version: "0.1.0", binary: binary, withBinaryHashes: true, binaryHashes: map[string]string{
 				currentPlatform(): sha256Hex([]byte("tampered")),
 			}},
-			version:   "0.1.0",
-			wantErr:   "Failed to match the plugin binary hash",
-			downloads: 2,
+			version: "0.1.0",
+			want: func(source string) *LockedPlugin {
+				return &LockedPlugin{Source: source, Version: "0.1.0", RepositoryID: 123, Hashes: map[string]string{
+					currentPlatform(): tampered,
+					"other_arch":      otherHash,
+				}}
+			},
+			fetchDownloads: 0,
+			installErr:     fmt.Sprintf("plugin binary for %s does not match the expected one", currentPlatform()),
 		},
 	}
 
@@ -307,33 +317,13 @@ func TestInstall_lockfile(t *testing.T) {
 			host, downloads := fakeGitHubServer(t, test.release)
 			config := newFakeInstallConfig(t, host, "foo", test.version)
 
-			var locked *LockedPlugin
-			if test.locked != nil {
-				locked = test.locked(config.Source)
-			}
-
-			path, entry, err := config.Install(locked)
-			if err == ErrPluginNotVerified {
-				err = nil
-			}
-
-			if *downloads != test.downloads {
-				t.Errorf("expected %d downloads, but got %d", test.downloads, *downloads)
-			}
-
-			dir, dirErr := getPluginDir(config.globalConfig)
-			if dirErr != nil {
-				t.Fatal(dirErr)
+			dir, err := getPluginDir(config.globalConfig)
+			if err != nil {
+				t.Fatal(err)
 			}
 			installPath := filepath.Join(dir, config.InstallPath()+fileExt())
-
-			if test.wantErr != "" {
-				if err == nil {
-					t.Fatalf("expected an error, but got nil")
-				}
-				if !strings.Contains(err.Error(), test.wantErr) {
-					t.Fatalf("expected error to contain %q, but got %q", test.wantErr, err)
-				}
+			assertNotInstalled := func(t *testing.T) {
+				t.Helper()
 				if _, err := os.Stat(installPath); !os.IsNotExist(err) {
 					t.Fatalf("the plugin must not be installed, but got %v", err)
 				}
@@ -342,6 +332,57 @@ func TestInstall_lockfile(t *testing.T) {
 				if len(entries) != 0 {
 					t.Fatalf("expected no files in the plugin dir, but got %d", len(entries))
 				}
+			}
+
+			var locked *LockedPlugin
+			if test.locked != nil {
+				locked = test.locked(config.Source)
+			}
+
+			// Phase 1: fetch the release and build the lock entry
+			release, err := config.FetchRelease(locked)
+			if *downloads != test.fetchDownloads {
+				t.Errorf("expected %d downloads in FetchRelease, but got %d", test.fetchDownloads, *downloads)
+			}
+			if test.fetchErr != "" {
+				if err == nil {
+					t.Fatalf("expected an error, but got nil")
+				}
+				if !strings.Contains(err.Error(), test.fetchErr) {
+					t.Fatalf("expected error to contain %q, but got %q", test.fetchErr, err)
+				}
+				assertNotInstalled(t)
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %s", err)
+			}
+			defer release.Close()
+
+			if release.Warning != ErrPluginNotVerified {
+				t.Errorf("expected ErrPluginNotVerified warning, but got %v", release.Warning)
+			}
+			if diff := cmp.Diff(test.want(config.Source), release.Entry); diff != "" {
+				t.Errorf("lock entry mismatch: %s", diff)
+			}
+			// Nothing is installed in phase 1
+			if _, err := os.Stat(installPath); !os.IsNotExist(err) {
+				t.Fatalf("the plugin must not be installed in FetchRelease, but got %v", err)
+			}
+
+			// Phase 2: install the plugin. The zip file downloaded in phase 1 is reused.
+			path, err := release.Install()
+			if *downloads != 1 {
+				t.Errorf("expected 1 download in total, but got %d", *downloads)
+			}
+			if test.installErr != "" {
+				if err == nil {
+					t.Fatalf("expected an error, but got nil")
+				}
+				if !strings.Contains(err.Error(), test.installErr) {
+					t.Fatalf("expected error to contain %q, but got %q", test.installErr, err)
+				}
+				assertNotInstalled(t)
 				return
 			}
 			if err != nil {
@@ -357,9 +398,6 @@ func TestInstall_lockfile(t *testing.T) {
 			}
 			if !bytes.Equal(got, binary) {
 				t.Errorf("installed binary is invalid: %q", got)
-			}
-			if diff := cmp.Diff(test.want(config.Source), entry); diff != "" {
-				t.Errorf("lock entry mismatch: %s", diff)
 			}
 		})
 	}

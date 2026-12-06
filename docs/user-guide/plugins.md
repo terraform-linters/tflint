@@ -62,13 +62,13 @@ If you want to change the plugin directory, you can change this with the [`plugi
 
 ## Dependency lockfile
 
-`tflint --init` records the installed plugins in a dependency lockfile. Commit the lockfile to version control, just like Terraform's [dependency lock file](https://developer.hashicorp.com/terraform/language/files/dependency-lock). On later installations, TFLint verifies the plugins against the lockfile, so only the plugins that were trusted at the first installation can be installed. This mitigates supply chain attacks such as [repojacking](https://github.com/terraform-linters/tflint/issues/1634).
+`tflint --init` records the installed plugins in a dependency lockfile. Commit the lockfile to version control, just like Terraform's [dependency lock file](https://developer.hashicorp.com/terraform/language/files/dependency-lock). On later installations, TFLint verifies the plugins against the lockfile, so only the plugins that were trusted when they were first locked can be installed. This mitigates supply chain attacks such as [repojacking](https://github.com/terraform-linters/tflint/issues/1634).
 
 ```console
 $ tflint --init
 Installing "foo" plugin...
-Installed "foo" (source: github.com/org/tflint-ruleset-foo, version: 0.1.0)
 Created lockfile .tflint.lock.hcl
+Installed "foo" (source: github.com/org/tflint-ruleset-foo, version: 0.1.0)
 ```
 
 ### Lockfile location
@@ -109,25 +109,43 @@ plugin "github.com/org/tflint-ruleset-foo" {
   - `repository_id`: The ID of the source repository on GitHub. The ID changes when the repository is deleted and recreated, even if it has the same name.
   - `hashes`: The hashes of the plugin binary per platform (`[GOOS]_[GOARCH]`). `h1:` is followed by the sha256 hash of the plugin binary (not the zip file). Note that this is different from Terraform's `h1:` hash.
 
-If the plugin release contains the binary hashes for all platforms in `checksums.txt`, all of them are recorded. Otherwise, only the hash of the binary installed on the current platform is recorded, and hashes for other platforms are added when running `tflint --init` on those platforms.
+If the plugin release contains the binary hashes for all platforms in `checksums.txt`, all of them are recorded. Otherwise, only the hash of the binary for the current platform is recorded, and hashes for other platforms are added when installing the plugin on those platforms.
 
 If all the hashes are available in `checksums.txt`, every value in the lockfile can be obtained from the GitHub release and the GitHub API. This means that automated update workflows can update the lockfile without running `tflint --init`.
 
 ### Installation behavior
 
-When installing a plugin, `tflint --init` behaves as follows:
+`tflint --init` installs plugins that are not installed yet in two phases:
 
-- If the plugin is not recorded in the lockfile, the plugin is installed, and a new entry is added to the lockfile.
+1. Fetch the releases of the plugins and verify them against the lockfile. If all of them succeed, record them in the lockfile. The lockfile is created if it does not exist.
+2. Install the plugins, verifying the binaries against the lockfile.
+
+If any plugin fails in the first phase, nothing is recorded and installed. If a plugin fails in the second phase, the lockfile already records all the plugins to be installed, so the next `tflint --init` installs the remaining plugins verifying against it.
+
+When fetching a release, the plugin is verified against the lockfile as follows:
+
+- If the plugin is not recorded in the lockfile, a new entry is added.
 - If the plugin is recorded with the same version, the repository ID and hashes must match the lockfile. Otherwise, the installation fails and nothing is installed. A hash for a platform not yet recorded is added to the lockfile.
-- If the plugin is recorded with a different version, the plugin is installed, and the hashes are replaced. However, if the repository ID does not match, the installation fails. If the repository change is expected, remove the entry from the lockfile and run `tflint --init` again.
+- If the plugin is recorded with a different version, the entry is replaced. However, if the repository ID does not match, the installation fails. If the repository change is expected, remove the entry from the lockfile and run `tflint --init` again.
 
-If the lockfile exists, all plugins must be recorded in the lockfile with the declared version. Plugins that are already installed are skipped if they are recorded with the declared version. Otherwise, they are reinstalled to record them in the lockfile.
+Plugins that are already installed are left untouched, even if they are not recorded in the lockfile. This means that the lockfile may not record all the plugins declared in the config file, for example, if the plugins were installed before introducing the lockfile. Use `tflint --init --lock` to generate the complete lockfile.
 
-If the lockfile does not exist, plugins that are already installed are skipped as before. The lockfile is created only when a new plugin is installed. At that time, plugins that are already installed are also reinstalled to record them in the new lockfile.
+Plugins without `source` and `version` (manual installation and the bundled plugin) are not recorded in the lockfile. TFLint does not check the installed plugins against the lockfile when launching them.
 
-Entries for plugins no longer declared in the config file are removed from the lockfile. Plugins without `source` and `version` (manual installation and the bundled plugin) are not recorded in the lockfile.
+### Generating the lockfile
 
-When launching plugins, if the lockfile exists, TFLint (including the language server) checks the installed plugins against it. If the plugin is not recorded in the lockfile, or the plugin version does not match the lockfile, an error is returned. In that case, run `tflint --init` to update the lockfile.
+`tflint --init --lock` generates the lockfile that records all the plugins declared in the config file, without installing them. Entries for plugins no longer declared in the config file are removed. This is useful when introducing the lockfile to an existing project, or after changing the config file.
+
+```console
+$ tflint --init --lock
+Locking "foo" plugin...
+Locking "bar" plugin...
+Updated lockfile .tflint.lock.hcl
+```
+
+Existing entries are verified in the same way as `tflint --init`, so this does not reset the trust of the locked plugins. If you need to trust a plugin again (e.g. the repository was recreated), remove the entry from the lockfile before running the command. If any plugin fails, the lockfile is not written.
+
+If the plugin release does not contain the binary hashes in `checksums.txt`, the zip file for the current platform is downloaded to calculate the hash. A config file is required because the lockfile is placed next to it.
 
 ### Lockfile versioning
 

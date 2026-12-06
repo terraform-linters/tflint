@@ -14,7 +14,6 @@ import (
 	"github.com/hashicorp/hcl/v2/gohcl"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/hashicorp/hcl/v2/hclwrite"
-	"github.com/terraform-linters/tflint/tflint"
 	"github.com/zclconf/go-cty/cty"
 )
 
@@ -286,18 +285,4 @@ func (l *Lockfile) Save() (bool, error) {
 	}
 	l.raw = out
 	return true, nil
-}
-
-// checkInstalledPlugin checks the consistency between the installed plugin and the lockfile
-// before launching it. If the lockfile exists, all plugins installed automatically must be
-// recorded with the declared version.
-func (l *Lockfile) checkInstalledPlugin(cfg *tflint.PluginConfig) error {
-	entry, exists := l.Plugins[cfg.Source]
-	if !exists {
-		return fmt.Errorf(`Plugin "%s" (source: %s, version: %s) is not recorded in the lockfile %s. Did you run "tflint --init"?`, cfg.Name, cfg.Source, cfg.Version, l.path)
-	}
-	if entry.Version != cfg.Version {
-		return fmt.Errorf(`Plugin "%s" version %s does not match the lockfile %s (locked: %s). Did you run "tflint --init"?`, cfg.Name, cfg.Version, l.path, entry.Version)
-	}
-	return nil
 }

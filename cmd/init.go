@@ -32,141 +32,194 @@ func (cli *CLI) init(opts Options) int {
 				}
 			}
 
+			plugins, err := autoInstallPlugins(cfg)
+			if err != nil {
+				return err
+			}
+
 			lockfilePath := plugin.LockfilePath(cfg.ConfigPath())
 			lockfile, err := plugin.LoadLockfile(lockfilePath)
 			if err != nil {
 				return err
 			}
 
-			// Collect plugins to be installed automatically and check if they are already installed
-			names := []string{}
-			alreadyInstalled := map[string]bool{}
-			// Plugins declared in the config. Used to remove unused entries from the lockfile.
-			declared := map[string]string{}
-			for _, name := range slices.Sorted(maps.Keys(cfg.Plugins)) {
-				pluginCfg := cfg.Plugins[name]
-				installCfg := plugin.NewInstallConfig(cfg, pluginCfg)
-
-				// If version or source is not set, you need to install it manually
-				if installCfg.ManuallyInstalled() {
-					continue
-				}
-
-				if version, exists := declared[pluginCfg.Source]; exists && version != pluginCfg.Version {
-					return fmt.Errorf(`Failed to install a plugin; The plugin source "%s" is declared with multiple versions (%s, %s)`, pluginCfg.Source, version, pluginCfg.Version)
-				}
-				declared[pluginCfg.Source] = pluginCfg.Version
-
-				_, err := plugin.FindPluginPath(installCfg)
-				if err != nil && !os.IsNotExist(err) {
-					if opts.Recursive {
-						return fmt.Errorf("Failed to find a plugin in %s; %w", wd, err)
-					} else {
-						return fmt.Errorf("Failed to find a plugin; %w", err)
-					}
-				}
-				names = append(names, name)
-				alreadyInstalled[name] = err == nil
+			if opts.Lock {
+				return cli.lockPlugins(opts, wd, cfg, plugins, lockfilePath, lockfile)
 			}
 
-			// The lockfile is created only when installing a new plugin, so as not to affect
-			// existing users who have already installed plugins.
-			lockfileCreated := false
-			if lockfile == nil && lockfilePath != "" && slices.ContainsFunc(names, func(name string) bool { return !alreadyInstalled[name] }) {
-				lockfile = plugin.NewLockfile(lockfilePath)
-				lockfileCreated = true
-			}
-
-			for _, name := range names {
-				pluginCfg := cfg.Plugins[name]
-				installCfg := plugin.NewInstallConfig(cfg, pluginCfg)
-
-				var locked *plugin.LockedPlugin
-				if lockfile != nil {
-					locked = lockfile.Plugins[pluginCfg.Source]
-				}
-
-				if alreadyInstalled[name] {
-					// If the lockfile is used, all plugins must be recorded with the declared version.
-					// Reinstall plugins that are installed but not recorded in the lockfile.
-					if lockfile == nil || (locked != nil && locked.Version == pluginCfg.Version) {
-						continue
-					}
-					if opts.Recursive {
-						fmt.Fprintf(cli.outStream, "Reinstalling \"%s\" plugin in %s to record it in the lockfile...\n", pluginCfg.Name, wd)
-					} else {
-						fmt.Fprintf(cli.outStream, "Reinstalling \"%s\" plugin to record it in the lockfile...\n", pluginCfg.Name)
-					}
-				} else {
-					if opts.Recursive {
-						fmt.Fprintf(cli.outStream, "Installing \"%s\" plugin in %s...\n", pluginCfg.Name, wd)
-					} else {
-						fmt.Fprintf(cli.outStream, "Installing \"%s\" plugin...\n", pluginCfg.Name)
-					}
-				}
-
-				_, entry, err := installCfg.Install(locked)
-				if err != nil {
-					if errors.Is(err, plugin.ErrPluginNotVerified) {
-						if installCfg.Signature == string(plugin.SignatureModeNone) {
-							_, _ = color.New(color.FgYellow).Fprintln(cli.outStream, `The plugin signature verification is disabled. Please be aware that disabling verification can pose security risks`)
-						} else {
-							_, _ = color.New(color.FgYellow).Fprintln(cli.outStream, `No signing key or attestations found. The plugin signature is not verified`)
-						}
-					} else if errors.Is(err, plugin.ErrLegacySigningKeyUsed) {
-						_, _ = color.New(color.FgYellow).Fprintln(cli.outStream, `The plugin was signed using a legacy PGP signing key. Please update the plugin to the latest version`)
-					} else {
-						// Save the lock entries of plugins installed so far
-						if saveErr := cli.saveLockfile(lockfile, lockfileCreated); saveErr != nil {
-							return saveErr
-						}
-						return fmt.Errorf("Failed to install a plugin; %w", err)
-					}
-				}
-
-				if lockfile != nil {
-					lockfile.Plugins[pluginCfg.Source] = entry
-				}
-				installed = true
-				fmt.Fprintf(cli.outStream, "Installed \"%s\" (source: %s, version: %s)\n", pluginCfg.Name, pluginCfg.Source, pluginCfg.Version)
-			}
-
-			// Remove entries for plugins that are no longer declared
-			if lockfile != nil {
-				for source := range lockfile.Plugins {
-					if _, exists := declared[source]; !exists {
-						delete(lockfile.Plugins, source)
-					}
-				}
-			}
-
-			return cli.saveLockfile(lockfile, lockfileCreated)
+			ok, err := cli.installPlugins(opts, wd, cfg, plugins, lockfilePath, lockfile)
+			installed = installed || ok
+			return err
 		})
 		if err != nil {
 			cli.formatter.Print(tflint.Issues{}, err, map[string][]byte{})
 			return ExitCodeError
 		}
 	}
-	if !installed {
+	if !opts.Lock && !installed {
 		fmt.Fprint(cli.outStream, "All plugins are already installed\n")
 	}
 
 	return ExitCodeOK
 }
 
-// saveLockfile writes the lockfile if it has been changed.
-// A new lockfile is not created if there are no entries.
-func (cli *CLI) saveLockfile(lockfile *plugin.Lockfile, created bool) error {
-	if lockfile == nil {
-		return nil
+// autoInstallPlugins returns plugins that are installed automatically, sorted by name.
+// Plugins without version or source need to be installed manually and are excluded.
+func autoInstallPlugins(cfg *tflint.Config) ([]*tflint.PluginConfig, error) {
+	plugins := []*tflint.PluginConfig{}
+	versions := map[string]string{}
+	for _, name := range slices.Sorted(maps.Keys(cfg.Plugins)) {
+		pluginCfg := cfg.Plugins[name]
+		if plugin.NewInstallConfig(cfg, pluginCfg).ManuallyInstalled() {
+			continue
+		}
+
+		// The lockfile can record only one version per source
+		if version, exists := versions[pluginCfg.Source]; exists && version != pluginCfg.Version {
+			return nil, fmt.Errorf(`Failed to install a plugin; The plugin source "%s" is declared with multiple versions (%s, %s)`, pluginCfg.Source, version, pluginCfg.Version)
+		}
+		versions[pluginCfg.Source] = pluginCfg.Version
+
+		plugins = append(plugins, pluginCfg)
 	}
-	if created && len(lockfile.Plugins) == 0 {
-		return nil
+	return plugins, nil
+}
+
+// installPlugins installs plugins that are not installed yet in two phases.
+// Installed plugins are left untouched, even if they are not recorded in the lockfile.
+//
+//  1. Fetch and verify releases of the plugins against the lockfile, and record them
+//     in the lockfile. If any plugin fails, nothing is recorded and installed.
+//  2. Install the plugins verifying against the lock entries.
+//
+// Returns true if any plugin is installed.
+func (cli *CLI) installPlugins(opts Options, wd string, cfg *tflint.Config, plugins []*tflint.PluginConfig, lockfilePath string, lockfile *plugin.Lockfile) (bool, error) {
+	targets := []*tflint.PluginConfig{}
+	releases := []*plugin.Release{}
+	defer func() {
+		for _, release := range releases {
+			release.Close()
+		}
+	}()
+
+	for _, pluginCfg := range plugins {
+		installCfg := plugin.NewInstallConfig(cfg, pluginCfg)
+
+		_, err := plugin.FindPluginPath(installCfg)
+		if err == nil {
+			continue
+		}
+		if !os.IsNotExist(err) {
+			if opts.Recursive {
+				return false, fmt.Errorf("Failed to find a plugin in %s; %w", wd, err)
+			} else {
+				return false, fmt.Errorf("Failed to find a plugin; %w", err)
+			}
+		}
+
+		if opts.Recursive {
+			fmt.Fprintf(cli.outStream, "Installing \"%s\" plugin in %s...\n", pluginCfg.Name, wd)
+		} else {
+			fmt.Fprintf(cli.outStream, "Installing \"%s\" plugin...\n", pluginCfg.Name)
+		}
+
+		var locked *plugin.LockedPlugin
+		if lockfile != nil {
+			locked = lockfile.Plugins[pluginCfg.Source]
+		}
+		release, err := installCfg.FetchRelease(locked)
+		if err != nil {
+			return false, fmt.Errorf("Failed to install a plugin; %w", err)
+		}
+		cli.printSignatureWarning(installCfg, release.Warning)
+
+		targets = append(targets, pluginCfg)
+		releases = append(releases, release)
+	}
+	if len(releases) == 0 {
+		return false, nil
 	}
 
-	written, err := lockfile.Save()
+	// The lockfile is not available if there is no config file
+	if lockfilePath != "" {
+		created := lockfile == nil
+		if created {
+			lockfile = plugin.NewLockfile(lockfilePath)
+		}
+		for _, release := range releases {
+			lockfile.Plugins[release.Entry.Source] = release.Entry
+		}
+		if _, err := cli.saveLockfile(lockfile, created); err != nil {
+			return false, err
+		}
+	}
+
+	for i, release := range releases {
+		if _, err := release.Install(); err != nil {
+			return false, fmt.Errorf("Failed to install a plugin; %w", err)
+		}
+		fmt.Fprintf(cli.outStream, "Installed \"%s\" (source: %s, version: %s)\n", targets[i].Name, targets[i].Source, targets[i].Version)
+	}
+	return true, nil
+}
+
+// lockPlugins fetches and verifies releases of all plugins declared in the config,
+// and writes the lockfile that records exactly these plugins. Nothing is installed.
+// If any plugin fails, the lockfile is not written.
+func (cli *CLI) lockPlugins(opts Options, wd string, cfg *tflint.Config, plugins []*tflint.PluginConfig, lockfilePath string, lockfile *plugin.Lockfile) error {
+	if lockfilePath == "" {
+		if opts.Recursive {
+			return fmt.Errorf("Failed to generate the lockfile in %s; No config file found. The lockfile is placed next to the config file", wd)
+		} else {
+			return errors.New("Failed to generate the lockfile; No config file found. The lockfile is placed next to the config file")
+		}
+	}
+
+	entries := map[string]*plugin.LockedPlugin{}
+	for _, pluginCfg := range plugins {
+		installCfg := plugin.NewInstallConfig(cfg, pluginCfg)
+
+		if opts.Recursive {
+			fmt.Fprintf(cli.outStream, "Locking \"%s\" plugin in %s...\n", pluginCfg.Name, wd)
+		} else {
+			fmt.Fprintf(cli.outStream, "Locking \"%s\" plugin...\n", pluginCfg.Name)
+		}
+
+		var locked *plugin.LockedPlugin
+		if lockfile != nil {
+			locked = lockfile.Plugins[pluginCfg.Source]
+		}
+		release, err := installCfg.FetchRelease(locked)
+		if err != nil {
+			return fmt.Errorf("Failed to lock a plugin; %w", err)
+		}
+		release.Close()
+		cli.printSignatureWarning(installCfg, release.Warning)
+
+		entries[pluginCfg.Source] = release.Entry
+	}
+
+	created := lockfile == nil
+	if created {
+		lockfile = plugin.NewLockfile(lockfilePath)
+	}
+	lockfile.Plugins = entries
+	written, err := cli.saveLockfile(lockfile, created)
 	if err != nil {
 		return err
+	}
+	if !written {
+		fmt.Fprintf(cli.outStream, "Lockfile %s is up to date\n", lockfile.Path())
+	}
+	return nil
+}
+
+// saveLockfile writes the lockfile if it has been changed.
+// Returns true if the lockfile was written.
+func (cli *CLI) saveLockfile(lockfile *plugin.Lockfile, created bool) (bool, error) {
+	written, err := lockfile.Save()
+	if err != nil {
+		return false, err
 	}
 	if written {
 		if created {
@@ -175,5 +228,18 @@ func (cli *CLI) saveLockfile(lockfile *plugin.Lockfile, created bool) error {
 			fmt.Fprintf(cli.outStream, "Updated lockfile %s\n", lockfile.Path())
 		}
 	}
-	return nil
+	return written, nil
+}
+
+func (cli *CLI) printSignatureWarning(installCfg *plugin.InstallConfig, warning error) {
+	switch {
+	case errors.Is(warning, plugin.ErrPluginNotVerified):
+		if installCfg.Signature == string(plugin.SignatureModeNone) {
+			_, _ = color.New(color.FgYellow).Fprintln(cli.outStream, `The plugin signature verification is disabled. Please be aware that disabling verification can pose security risks`)
+		} else {
+			_, _ = color.New(color.FgYellow).Fprintln(cli.outStream, `No signing key or attestations found. The plugin signature is not verified`)
+		}
+	case errors.Is(warning, plugin.ErrLegacySigningKeyUsed):
+		_, _ = color.New(color.FgYellow).Fprintln(cli.outStream, `The plugin was signed using a legacy PGP signing key. Please update the plugin to the latest version`)
+	}
 }
