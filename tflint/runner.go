@@ -283,6 +283,7 @@ func (r *Runner) ApplyChanges(changes map[string][]byte) hcl.Diagnostics {
 	if diags.HasErrors() {
 		return diags
 	}
+	r.Ctx.ResetLocals()
 	maps.Copy(r.changes, changes)
 	return nil
 }

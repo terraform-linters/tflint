@@ -854,6 +854,32 @@ func TestApplyChanges(t *testing.T) {
 	}
 }
 
+func TestApplyChanges_resolvesLocalsAgain(t *testing.T) {
+	runner := TestRunner(t, map[string]string{"main.tf": `locals { foo = "before" }`})
+	expr, diags := hclsyntax.ParseExpression([]byte("local.foo"), "expr.tf", hcl.InitialPos)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+
+	evaluate := func() string {
+		val, diags := runner.Ctx.EvaluateExpr(expr, cty.String)
+		if diags.HasErrors() {
+			t.Fatal(diags)
+		}
+		return val.AsString()
+	}
+
+	if got := evaluate(); got != "before" {
+		t.Fatalf("local.foo = %q, want %q", got, "before")
+	}
+	if diags := runner.ApplyChanges(map[string][]byte{"main.tf": []byte(`locals { foo = "after" }`)}); diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	if got := evaluate(); got != "after" {
+		t.Fatalf("local.foo = %q after the change, want %q", got, "after")
+	}
+}
+
 func Test_listVarRefs(t *testing.T) {
 	cases := []struct {
 		Name     string
