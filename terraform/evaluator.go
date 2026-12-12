@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/agext/levenshtein"
 	"github.com/hashicorp/hcl/v2"
@@ -28,6 +29,10 @@ type Evaluator struct {
 	ModulePath     addrs.ModuleInstance
 	Config         *Config
 	VariableValues map[string]map[string]cty.Value
+
+	// locals caches the local values resolved by every scope of this evaluator.
+	// ResetLocals must be called when the module is rebuilt.
+	locals sync.Map
 }
 
 // EvaluateExpr takes the given HCL expression and evaluates it to produce a value.
@@ -60,6 +65,7 @@ func (e *Evaluator) scope() *lang.Scope {
 	}
 	scope.Data = &evaluationData{
 		Scope:          scope,
+		Locals:         &e.locals,
 		Meta:           e.Meta,
 		ModulePath:     e.ModulePath,
 		Config:         e.Config,
@@ -70,6 +76,7 @@ func (e *Evaluator) scope() *lang.Scope {
 
 type evaluationData struct {
 	Scope          *lang.Scope
+	Locals         *sync.Map
 	Meta           *ContextMeta
 	ModulePath     addrs.ModuleInstance
 	Config         *Config
@@ -194,6 +201,11 @@ func (d *evaluationData) GetLocalValue(addr addrs.LocalValue, rng hcl.Range) (ct
 	if val, exists := d.Scope.ResolvedLocalValues[addr.Name]; exists {
 		return val, diags
 	}
+	if d.Locals != nil {
+		if val, exists := d.Locals.Load(addr.Name); exists {
+			return val.(cty.Value), diags
+		}
+	}
 
 	// First we'll make sure the requested value is declared in configuration,
 	// so we can produce a nice message if not.
@@ -232,6 +244,10 @@ func (d *evaluationData) GetLocalValue(addr addrs.LocalValue, rng hcl.Range) (ct
 	val, diags := d.Scope.EvalExpr(config.Expr, cty.DynamicPseudoType)
 
 	d.Scope.ResolvedLocalValues[addr.Name] = val
+	// A value with errors is not cached, so that every evaluation reports them.
+	if d.Locals != nil && !diags.HasErrors() {
+		d.Locals.Store(addr.Name, val)
+	}
 	d.Scope.CallStack.Pop()
 	return val, diags
 }
@@ -357,4 +373,9 @@ func nameSuggestion(given string, suggestions []string) string {
 		}
 	}
 	return ""
+}
+
+// ResetLocals forgets the resolved local values. Call it after the module's files change.
+func (e *Evaluator) ResetLocals() {
+	e.locals.Clear()
 }
