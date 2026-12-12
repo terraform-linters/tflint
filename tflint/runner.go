@@ -182,6 +182,7 @@ func (r *Runner) LookupIssues(files ...string) Issues {
 		for _, file := range files {
 			if filepath.Clean(file) == filepath.Clean(issue.Range.Filename) {
 				issues = append(issues, issue)
+				break
 			}
 		}
 	}
