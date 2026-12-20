@@ -13,6 +13,7 @@ import (
 type Options struct {
 	Version                bool     `short:"v" long:"version" description:"Print TFLint version"`
 	Init                   bool     `long:"init" description:"Install plugins"`
+	Lock                   bool     `long:"lock" description:"Update the lockfile without installing plugins (use with --init)"`
 	Langserver             bool     `long:"langserver" description:"Start language server"`
 	Format                 string   `short:"f" long:"format" description:"Output format" choice:"default" choice:"json" choice:"checkstyle" choice:"junit" choice:"compact" choice:"sarif"`
 	Config                 string   `short:"c" long:"config" description:"Config file name (default: .tflint.hcl)" value-name:"FILE"`

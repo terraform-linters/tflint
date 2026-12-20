@@ -135,6 +135,7 @@ Usage:
 Application Options:
   -v, --version                                                 Print TFLint version
       --init                                                    Install plugins
+      --lock                                                    Update the lockfile without installing plugins (use with --init)
       --langserver                                              Start language server
   -f, --format=[default|json|checkstyle|junit|compact|sarif]    Output format
   -c, --config=FILE                                             Config file name (default: .tflint.hcl)
