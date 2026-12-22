@@ -263,7 +263,7 @@ func toLSPPosition(src []byte, pos hcl.Pos) lsp.Position {
 }
 
 func uriToPath(uri lsp.DocumentURI) (string, error) {
-	uriToReplace, err := url.QueryUnescape(string(uri))
+	uriToReplace, err := url.PathUnescape(string(uri))
 	if err != nil {
 		return "", err
 	}

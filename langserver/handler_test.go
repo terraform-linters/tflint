@@ -46,6 +46,20 @@ func Test_uriToPath_others(t *testing.T) {
 	}
 }
 
+func Test_uriToPath_plusSign(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+
+	uri := lsp.DocumentURI("file:///example/c++/main.tf")
+	value, _ := uriToPath(uri)
+	expected := "/example/c++/main.tf"
+
+	if !cmp.Equal(expected, value) {
+		t.Fatalf("Diff: %s", cmp.Diff(expected, value))
+	}
+}
+
 func Test_toLSPPosition(t *testing.T) {
 	tests := []struct {
 		name string
