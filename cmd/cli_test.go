@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -103,5 +105,32 @@ func TestFindWorkingDirs(t *testing.T) {
 				t.Errorf("working directories mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestRun_workerErrorIgnoresConfigFormat(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		".tflint.hcl": "config {\n  format = \"compact\"\n}\n",
+		"main.tf":     "resource {",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(dir)
+
+	outStream, errStream := new(bytes.Buffer), new(bytes.Buffer)
+	cli, err := NewCLI(outStream, errStream)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The coordinator of --recursive reports only the stderr of a failed worker.
+	if code := cli.Run([]string{"--act-as-worker", "--force"}); code != ExitCodeError {
+		t.Fatalf("exit code = %d, want %d", code, ExitCodeError)
+	}
+	if !strings.Contains(errStream.String(), "Failed to load the root module") {
+		t.Errorf("error is missing from stderr. stdout=%q stderr=%q", outStream, errStream)
 	}
 }
