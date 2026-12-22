@@ -1,6 +1,10 @@
 package tflint
 
-import hcl "github.com/hashicorp/hcl/v2"
+import (
+	"slices"
+
+	hcl "github.com/hashicorp/hcl/v2"
+)
 
 type moduleVariable struct {
 	Root      bool
@@ -11,7 +15,9 @@ type moduleVariable struct {
 
 func (m *moduleVariable) roots() []*moduleVariable {
 	if m.Root {
-		return []*moduleVariable{m}
+		root := *m
+		root.Callers = slices.Clone(m.Callers)
+		return []*moduleVariable{&root}
 	}
 
 	ret := []*moduleVariable{}

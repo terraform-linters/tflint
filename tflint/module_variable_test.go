@@ -142,3 +142,57 @@ func Test_callers(t *testing.T) {
 		})
 	}
 }
+
+func Test_callers_sharedRoot(t *testing.T) {
+	root := &moduleVariable{
+		Root:      true,
+		Parents:   []*moduleVariable{},
+		DeclRange: hcl.Range{Filename: "root.tf"},
+	}
+	red := &moduleVariable{
+		Root:      false,
+		Parents:   []*moduleVariable{root},
+		DeclRange: hcl.Range{Filename: "red.tf"},
+	}
+	green := &moduleVariable{
+		Root:      false,
+		Parents:   []*moduleVariable{root},
+		DeclRange: hcl.Range{Filename: "green.tf"},
+	}
+
+	cases := []struct {
+		Name     string
+		Var      *moduleVariable
+		Expected []hcl.Range
+	}{
+		{
+			Name:     "first lookup",
+			Var:      green,
+			Expected: []hcl.Range{{Filename: "root.tf"}, {Filename: "green.tf"}},
+		},
+		{
+			Name:     "repeated lookup",
+			Var:      green,
+			Expected: []hcl.Range{{Filename: "root.tf"}, {Filename: "green.tf"}},
+		},
+		{
+			Name:     "sibling lookup",
+			Var:      red,
+			Expected: []hcl.Range{{Filename: "root.tf"}, {Filename: "red.tf"}},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			roots := tc.Var.roots()
+			if len(roots) != 1 {
+				t.Fatalf("expected 1 root, but got %d roots", len(roots))
+			}
+
+			ret := roots[0].callers()
+			if !cmp.Equal(ret, tc.Expected) {
+				t.Errorf("diff=%s", cmp.Diff(ret, tc.Expected))
+			}
+		})
+	}
+}
