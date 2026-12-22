@@ -192,8 +192,12 @@ func (opts *Options) toWorkerCommands(workingDir string) []string {
 
 	// opts.Force and opts.MinimumFailureSeverity are ignored because exit status is controlled by the coordinator
 
-	// opts.Color and opts.NoColor are ignored because the coordinator is responsible for colorized output
+	// opts.Color is ignored because the coordinator is responsible for colorized output
 
+	// Workers colorize the errors in stderr, which the coordinator prints as is
+	if opts.NoColor {
+		commands = append(commands, "--no-color")
+	}
 	if opts.Fix {
 		commands = append(commands, "--fix")
 	}

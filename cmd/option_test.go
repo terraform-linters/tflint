@@ -339,7 +339,7 @@ func Test_toWorkerCommands(t *testing.T) {
 				"--force",
 				// "--minimum-failure-severity=warning",
 				// "--color",
-				// "--no-color",
+				"--no-color",
 				"--fix",
 				"--no-parallel-runners",
 				// "--max-workers=2",
