@@ -18,11 +18,11 @@ func (compactFormat) print(f *Formatter, issues tflint.Issues, appErr error, sou
 		fmt.Fprintf(
 			f.Stdout,
 			"%s:%d:%d: %s - %s (%s)\n",
-			issue.Range.Filename,
+			EscapeControl(issue.Range.Filename),
 			issue.Range.Start.Line,
 			issue.Range.Start.Column,
 			issue.Rule.Severity(),
-			issue.Message,
+			EscapeControl(issue.Message),
 			issue.Rule.Name(),
 		)
 	}
@@ -38,12 +38,12 @@ func (f *Formatter) compactPrintErrors(err error, sources map[string][]byte) {
 				fmt.Fprintf(
 					f.Stdout,
 					"%s:%d:%d: %s - %s. %s\n",
-					rng.Filename,
+					EscapeControl(rng.Filename),
 					rng.Start.Line,
 					rng.Start.Column,
 					fromHclSeverity(diag.Severity),
-					diag.Summary,
-					diag.Detail,
+					EscapeControl(diag.Summary),
+					EscapeControl(diag.Detail),
 				)
 			}
 			return nil

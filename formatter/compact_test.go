@@ -80,6 +80,24 @@ b.tf:1:1: Error - second file (test_rule)
 `,
 		},
 		{
+			Name: "issue with control characters",
+			Issues: tflint.Issues{
+				{
+					Rule:    &testRule{},
+					Message: "variable \"a\nb\x1b[2J\" is unused",
+					Range: hcl.Range{
+						Filename: "a\rb.tf",
+						Start:    hcl.Pos{Line: 1, Column: 1, Byte: 0},
+						End:      hcl.Pos{Line: 1, Column: 4, Byte: 3},
+					},
+				},
+			},
+			Stdout: `1 issue(s) found:
+
+a\rb.tf:1:1: Error - variable "a\nb\x1b[2J" is unused (test_rule)
+`,
+		},
+		{
 			Name:   "error",
 			Error:  errors.New("an error occurred"),
 			Stderr: "an error occurred\n",
@@ -100,6 +118,22 @@ b.tf:1:1: Error - second file (test_rule)
 				},
 			},
 			Stdout: ":0:0: error - summary. detail\n",
+		},
+		{
+			Name: "diagnostics with control characters",
+			Error: hcl.Diagnostics{
+				&hcl.Diagnostic{
+					Severity: hcl.DiagError,
+					Summary:  "a\nb\x1b[2J",
+					Detail:   "first\nsecond\x1b[2J",
+					Subject: &hcl.Range{
+						Filename: "a\rb.tf",
+						Start:    hcl.Pos{Line: 1, Column: 1, Byte: 0},
+						End:      hcl.Pos{Line: 1, Column: 4, Byte: 3},
+					},
+				},
+			},
+			Stdout: `a\rb.tf:1:1: error - a\nb\x1b[2J. first\nsecond\x1b[2J` + "\n",
 		},
 		{
 			Name: "joined errors",

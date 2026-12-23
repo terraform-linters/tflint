@@ -186,10 +186,53 @@ Reference: https://github.com
 `,
 		},
 		{
+			Name: "issue with control characters",
+			Issues: tflint.Issues{
+				{
+					Rule:    &testRule{},
+					Message: "variable \"a\nb\x1b[2J\" is 100% unused",
+					Range: hcl.Range{
+						Filename: "a\rb.tf",
+						Start:    hcl.Pos{Line: 1, Column: 1, Byte: 0},
+						End:      hcl.Pos{Line: 1, Column: 4, Byte: 3},
+					},
+					Callers: []hcl.Range{
+						{
+							Filename: "a\rb.tf",
+							Start:    hcl.Pos{Line: 1, Column: 1, Byte: 0},
+							End:      hcl.Pos{Line: 1, Column: 4, Byte: 3},
+						},
+					},
+				},
+			},
+			Sources: map[string][]byte{
+				"a\rb.tf": []byte("foo = 1 # \x1b[8mhidden\u009b0m\rshown\xff\r\n"),
+			},
+			Stdout: `1 issue(s) found:
+
+Error: variable "a\nb\x1b[2J" is 100% unused (test_rule)
+
+  on a\rb.tf line 1:
+   1: foo = 1 # ?[8mhidden??0m?shown?
+
+Callers:
+   a\rb.tf:1,1-4
+
+Reference: https://github.com
+
+`,
+		},
+		{
 			Name:   "error",
 			Issues: tflint.Issues{},
 			Error:  fmt.Errorf("Failed to work; %w", errors.New("I don't feel like working")),
 			Stderr: "Failed to work; I don't feel like working\n",
+		},
+		{
+			Name:   "error with control characters",
+			Issues: tflint.Issues{},
+			Error:  errors.New("failed\nto work\x1b[2J"),
+			Stderr: "failed\nto work\\x1b[2J\n",
 		},
 		{
 			Name:   "diagnostics",
@@ -217,6 +260,36 @@ Reference: https://github.com
    1: %sfoo%s = 1
 
 detail
+
+`, warningColor, resetColor, highlightColor, resetColor),
+		},
+		{
+			Name:   "diagnostics with control characters",
+			Issues: tflint.Issues{},
+			Error: hcl.Diagnostics{
+				&hcl.Diagnostic{
+					Severity: hcl.DiagWarning,
+					Summary:  "a\nb\x1b[2J",
+					Detail:   "first\nsecond\x1b[2J",
+					Subject: &hcl.Range{
+						Filename: "a\rb.tf.json",
+						Start:    hcl.Pos{Line: 3, Column: 5, Byte: 18},
+						End:      hcl.Pos{Line: 3, Column: 10, Byte: 23},
+					},
+				},
+			},
+			Sources: map[string][]byte{
+				"a\rb.tf.json": []byte("{\n  \"a\\nb\": {\n    \"foo\": \r1\n  }\n}\n"),
+			},
+			Stderr: fmt.Sprintf(`a\rb.tf.json:3,5-10: a\nb\x1b[2J; first\nsecond\x1b[2J:
+
+%sWarning%s: a\nb\x1b[2J
+
+  on a\rb.tf.json line 3, in a\nb:
+   3:     %s"foo"%s: ?1
+
+first
+second\x1b[2J
 
 `, warningColor, resetColor, highlightColor, resetColor),
 		},
