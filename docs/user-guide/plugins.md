@@ -60,6 +60,8 @@ The automatically installed plugins are placed as `[plugin dir]/[source]/[versio
 
 If you want to change the plugin directory, you can change this with the [`plugin_dir`](config.md#plugin_dir) or `TFLINT_PLUGIN_DIR` environment variable.
 
+A plugin is an executable that runs with the same privileges as TFLint. TFLint uses plugins in `./.tflint.d/plugins` even when the config file is passed by `--config` or `TFLINT_CONFIG_FILE`, so if you inspect directories you don't control, set `plugin_dir` or `TFLINT_PLUGIN_DIR` to an absolute path outside them.
+
 ## Avoiding rate limiting
 
 When you install plugins with `tflint --init`, TFLint calls the GitHub API to get release metadata. By default, this is an unauthenticated request, subject to a rate limit of 60 requests per hour _per IP address_.
