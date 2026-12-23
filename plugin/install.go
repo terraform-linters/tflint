@@ -145,6 +145,7 @@ func (c *InstallConfig) Install() (string, error) {
 		signatureFile, err := c.downloadToTempFile(ctx, client, assets["checksums.txt.sig"])
 		if signatureFile != nil {
 			defer os.Remove(signatureFile.Name())
+			defer signatureFile.Close()
 		}
 		if err != nil {
 			return "", fmt.Errorf("Failed to download checksums.txt.sig: %s", err)
@@ -172,6 +173,7 @@ func (c *InstallConfig) Install() (string, error) {
 	zipFile, err := c.downloadToTempFile(ctx, client, assets[c.AssetName()])
 	if zipFile != nil {
 		defer os.Remove(zipFile.Name())
+		defer zipFile.Close()
 	}
 	if err != nil {
 		return "", fmt.Errorf("Failed to download %s: %s", c.AssetName(), err)
@@ -241,6 +243,7 @@ func (c *InstallConfig) fetchFromGitHub(ctx context.Context, client *github.Clie
 	checksumsFile, err := c.downloadToTempFile(ctx, client, assets["checksums.txt"])
 	if checksumsFile != nil {
 		defer os.Remove(checksumsFile.Name())
+		defer checksumsFile.Close()
 	}
 	if err != nil {
 		return assets, nil, nil, nil, fmt.Errorf("Failed to download checksums.txt: %s", err)
