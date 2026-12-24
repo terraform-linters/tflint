@@ -55,6 +55,7 @@ func (cli *CLI) inspect(opts Options) int {
 	if opts.ActAsWorker {
 		// When acting as a recursive inspection worker, the formatter is ignored
 		// and the serialized issues are output.
+		fillIssueSources(issues, cli.sources)
 		out, err := json.Marshal(issues)
 		if err != nil {
 			fmt.Fprint(cli.errStream, err)

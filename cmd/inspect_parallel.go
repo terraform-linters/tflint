@@ -105,6 +105,16 @@ func (cli *CLI) inspectParallel(opts Options) int {
 	return ExitCodeOK
 }
 
+// fillIssueSources sets the source code of the issues that do not have it, such as issues in called modules.
+// The coordinator does not load any files, so it can only show the source code that the worker sends.
+func fillIssueSources(issues tflint.Issues, sources map[string][]byte) {
+	for _, issue := range issues {
+		if issue.Source == nil {
+			issue.Source = sources[issue.Range.Filename]
+		}
+	}
+}
+
 func fillNoRangeIssueFilenames(dir string, issues tflint.Issues) {
 	for _, issue := range issues {
 		if issue.Range.Filename == "" {
