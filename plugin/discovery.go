@@ -20,9 +20,15 @@ import (
 // If the plugin is not enabled, skip without starting.
 // The Terraform Language plugin is treated specially. Plugins for which no version
 // is specified will launch the bundled plugin instead of returning an error.
-func Discovery(config *tflint.Config) (*Plugin, error) {
+func Discovery(config *tflint.Config) (_ *Plugin, err error) {
 	clients := map[string]*plugin.Client{}
 	rulesets := map[string]*host2plugin.Client{}
+	ret := &Plugin{RuleSets: rulesets, clients: clients}
+	defer func() {
+		if err != nil {
+			ret.Clean()
+		}
+	}()
 
 	for _, pluginCfg := range config.Plugins {
 		installCfg := NewInstallConfig(config, pluginCfg)
@@ -58,6 +64,7 @@ func Discovery(config *tflint.Config) (*Plugin, error) {
 			client := host2plugin.NewClient(&host2plugin.ClientOpts{
 				Cmd: cmd,
 			})
+			clients[pluginCfg.Name] = client
 			rpcClient, err := client.Client()
 			if err != nil {
 				return nil, pluginClientError(err, pluginCfg)
@@ -66,16 +73,13 @@ func Discovery(config *tflint.Config) (*Plugin, error) {
 			if err != nil {
 				return nil, err
 			}
-			ruleset := raw.(*host2plugin.Client)
-
-			clients[pluginCfg.Name] = client
-			rulesets[pluginCfg.Name] = ruleset
+			rulesets[pluginCfg.Name] = raw.(*host2plugin.Client)
 		} else {
 			log.Printf(`[INFO] Plugin "%s" found, but the plugin is disabled`, pluginCfg.Name)
 		}
 	}
 
-	return &Plugin{RuleSets: rulesets, clients: clients}, nil
+	return ret, nil
 }
 
 // FindPluginPath returns the plugin binary path.

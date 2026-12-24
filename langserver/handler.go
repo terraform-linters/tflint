@@ -26,7 +26,7 @@ import (
 )
 
 // NewHandler returns a new JSON-RPC handler
-func NewHandler(configPath string, cliConfig *tflint.Config) (jsonrpc2.Handler, *plugin.Plugin, error) {
+func NewHandler(configPath string, cliConfig *tflint.Config) (_ jsonrpc2.Handler, _ *plugin.Plugin, err error) {
 	cfg, err := tflint.LoadConfig(afero.Afero{Fs: afero.NewOsFs()}, configPath)
 	if err != nil {
 		return nil, nil, err
@@ -42,6 +42,11 @@ func NewHandler(configPath string, cliConfig *tflint.Config) (jsonrpc2.Handler, 
 	if err != nil {
 		return nil, nil, err
 	}
+	defer func() {
+		if err != nil {
+			rulsetPlugin.Clean()
+		}
+	}()
 
 	rulesets := []tflint.RuleSet{}
 	clientSDKVersions := map[string]*version.Version{}

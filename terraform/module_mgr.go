@@ -3,7 +3,6 @@ package terraform
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -50,7 +49,7 @@ func (m moduleManifest) moduleKey(path addrs.Module) string {
 }
 
 func (l *moduleMgr) readModuleManifest() error {
-	r, err := l.fs.Open(moduleManifestPath())
+	src, err := l.fs.ReadFile(moduleManifestPath())
 	if err != nil {
 		if os.IsNotExist(err) {
 			// We'll treat a missing file as an empty manifest
@@ -61,11 +60,6 @@ func (l *moduleMgr) readModuleManifest() error {
 	}
 
 	log.Print("[INFO] Module manifest file found. Initializing...")
-
-	src, err := io.ReadAll(r)
-	if err != nil {
-		return err
-	}
 
 	var read moduleManifestFile
 	err = json.Unmarshal(src, &read)
