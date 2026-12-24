@@ -108,12 +108,12 @@ func (f *Formatter) sarifAddErrors(errRun *sarif.Run, err error) {
 					WithLevel(fromHclSeverity(diag.Severity)).
 					WithMessage(sarif.NewTextMessage(diag.Detail))
 
-				// hcl permits a nil Subject. Emit the result without a location
-				// in that case, mirroring how issues without a source are handled.
-				if diag.Subject != nil {
+				if diag.Subject != nil && diag.Subject.Filename != "" {
 					location := sarif.NewPhysicalLocation().
-						WithArtifactLocation(sarifArtifactLocation(diag.Subject.Filename)).
-						WithRegion(
+						WithArtifactLocation(sarifArtifactLocation(diag.Subject.Filename))
+
+					if !diag.Subject.Empty() {
+						location.WithRegion(
 							sarif.NewRegion().
 								WithByteOffset(diag.Subject.Start.Byte).
 								WithByteLength(diag.Subject.End.Byte - diag.Subject.Start.Byte).
@@ -122,6 +122,7 @@ func (f *Formatter) sarifAddErrors(errRun *sarif.Run, err error) {
 								WithEndLine(diag.Subject.End.Line).
 								WithEndColumn(diag.Subject.End.Column),
 						)
+					}
 
 					result.AddLocation(sarif.NewLocationWithPhysicalLocation(location))
 				}
