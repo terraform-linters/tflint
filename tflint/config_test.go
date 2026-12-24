@@ -260,7 +260,7 @@ plugin "terraform" {
 				"syntax_error.hcl": `}`,
 			},
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != filepath.FromSlash("/syntax_error.hcl")+":1,1-2: Argument or block definition required; An argument or block definition is required here."
+				return err == nil || err.Error() != "syntax_error.hcl:1,1-2: Argument or block definition required; An argument or block definition is required here."
 			},
 		},
 		{
@@ -273,7 +273,7 @@ rule "aws_instance_invalid_type" "myrule" {
 }`,
 			},
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != filepath.FromSlash("/invalid.hcl")+":2,34-42: Extraneous label for rule; Only 1 labels (name) are expected for rule blocks."
+				return err == nil || err.Error() != "invalid.hcl:2,34-42: Extraneous label for rule; Only 1 labels (name) are expected for rule blocks."
 			},
 		},
 		{
@@ -495,7 +495,7 @@ tflint {
 }`,
 			},
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != fmt.Sprintf(`%s:3,22-30: Unsupported TFLint version; This config does not support the currently used TFLint version %s. Please update to another supported version or change the version requirement.`, filepath.FromSlash("/config.hcl"), Version)
+				return err == nil || err.Error() != fmt.Sprintf(`%s:3,22-30: Unsupported TFLint version; This config does not support the currently used TFLint version %s. Please update to another supported version or change the version requirement.`, "config.hcl", Version)
 			},
 		},
 		{
@@ -512,7 +512,7 @@ tflint {
 }`,
 			},
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != fmt.Sprintf(`%[1]s:6,1-7: Multiple "tflint" blocks are not allowed; The "tflint" block is already found in %[1]s:2,1-7, but found the second one.`, filepath.FromSlash("/config.hcl"))
+				return err == nil || err.Error() != fmt.Sprintf(`%[1]s:6,1-7: Multiple "tflint" blocks are not allowed; The "tflint" block is already found in %[1]s:2,1-7, but found the second one.`, "config.hcl")
 			},
 		},
 		{
@@ -1547,7 +1547,7 @@ plugin "terraform" {
 }`,
 			},
 			wantSources: map[string]string{
-				filepath.FromSlash("/config.hcl"): `config {
+				"config.hcl": `config {
   format = "compact"
 }
 
@@ -1576,7 +1576,7 @@ plugin "terraform" {
 }`,
 			},
 			wantSources: map[string]string{
-				filepath.FromSlash("/config.json"): `{
+				"config.json": `{
   "config": {
     "format": "json"
   },
@@ -1602,7 +1602,7 @@ plugin "terraform" {
 }`,
 			},
 			wantSources: map[string]string{
-				filepath.FromSlash("/.tflint.json"): `{
+				".tflint.json": `{
   "config": {
     "force": true
   }
@@ -1624,7 +1624,7 @@ plugin "terraform" {
 }`,
 			},
 			wantSources: map[string]string{
-				filepath.FromSlash("/user.json"): `{
+				"user.json": `{
   "rule": {
     "terraform_unused_declarations": {
       "enabled": false
