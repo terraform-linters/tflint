@@ -157,7 +157,16 @@ func TestPrintParallel(t *testing.T) {
 				f.PrintErrorParallel(errors.New("an error occurred"), map[string][]byte{})
 				f.PrintErrorParallel(errors.New("failed"), map[string][]byte{})
 			},
-			stdout: "", // no issues
+			stdout: `1 issue(s) found:
+
+Error: test (test_rule)
+
+  on test.tf line 1:
+   (source code not available)
+
+Reference: https://github.com
+
+`,
 			stderr: "", // no errors
 			error:  true,
 		},

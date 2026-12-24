@@ -80,20 +80,16 @@ func (f *Formatter) PrintErrorParallel(err error, sources map[string][]byte) {
 
 // PrintParallel outputs issues and errors in parallel workers.
 // Errors stored with PrintErrorParallel are output,
-// but in the default format they are output in real time, so they are ignored.
+// but in the default format they are output in real time, so only the issues are output.
 func (f *Formatter) PrintParallel(issues tflint.Issues, sources map[string][]byte) error {
 	if f.resolveFormat().buffersErrors() {
 		f.Print(issues, f.errInParallel, sources)
 		return f.errInParallel
 	}
 
-	if f.errInParallel != nil {
-		// Do not print the errors since they are already printed in real time
-		return f.errInParallel
-	}
-
+	// Do not print the errors since they are already printed in real time
 	f.Print(issues, nil, sources)
-	return nil
+	return f.errInParallel
 }
 
 func toSeverity(lintType tflint.Severity) string {
