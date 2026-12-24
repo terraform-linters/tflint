@@ -46,6 +46,11 @@ func TestIntegration(t *testing.T) {
 			Dir:     "ignore_by_annotation",
 		},
 		{
+			Name:    "ignore by annotation after lines move",
+			Command: "./tflint --format json --fix",
+			Dir:     "ignore_by_annotation_moved",
+		},
+		{
 			Name:    "multiple fix by multiple rules",
 			Command: "./tflint --format json --fix",
 			Dir:     "fix_by_multiple_rules",

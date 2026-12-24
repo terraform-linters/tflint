@@ -919,6 +919,45 @@ func TestApplyChanges_resolvesLocalsAgainAfterError(t *testing.T) {
 	}
 }
 
+type otherTestRule struct{ testRule }
+
+func (r *otherTestRule) Name() string { return "other_rule" }
+
+func TestApplyChanges_readsAnnotationsAgain(t *testing.T) {
+	before := "# tflint-ignore-file: other_rule\n\n# tflint-ignore: test_rule\nfoo = 1\nbar = 2"
+	// The fix drops the file annotation and moves the line annotation up.
+	after := "# tflint-ignore: test_rule\nfoo = 1\nbar = 2"
+
+	runner := TestRunner(t, map[string]string{"main.tf": before})
+	annotations, diags := NewAnnotations("main.tf", runner.File("main.tf"))
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	runner.annotations["main.tf"] = annotations
+	// Module runners share the map, and their ranges still point to the original lines.
+	shared := runner.annotations
+
+	if diags := runner.ApplyChanges(map[string][]byte{"main.tf": []byte(after)}); diags.HasErrors() {
+		t.Fatal(diags)
+	}
+
+	emit := func(rule Rule, line int) bool {
+		return runner.EmitIssue(rule, "message", hcl.Range{Filename: "main.tf", Start: hcl.Pos{Line: line}}, false)
+	}
+	if emit(&testRule{}, 2) {
+		t.Error("the issue on the annotated line is not ignored")
+	}
+	if !emit(&testRule{}, 3) {
+		t.Error("the issue below the annotated line is ignored")
+	}
+	if emit(&otherTestRule{}, 3) {
+		t.Error("the file annotation is lost")
+	}
+	if diff := cmp.Diff(annotations, shared["main.tf"]); diff != "" {
+		t.Errorf("the shared annotations are changed: %s", diff)
+	}
+}
+
 func evaluate(t *testing.T, runner *Runner, src string) cty.Value {
 	t.Helper()
 	expr, diags := hclsyntax.ParseExpression([]byte(src), "expr.tf", hcl.InitialPos)
