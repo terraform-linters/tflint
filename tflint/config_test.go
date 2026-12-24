@@ -349,6 +349,64 @@ plugin "foo" {
 			},
 		},
 		{
+			name: "plugin with path in name",
+			file: "plugin_with_path_in_name.hcl",
+			files: map[string]string{
+				"plugin_with_path_in_name.hcl": `
+plugin "../foo" {
+    enabled = true
+}`,
+			},
+			errCheck: func(err error) bool {
+				return err == nil || err.Error() != `plugin "../foo": name is invalid. Must not be a path`
+			},
+		},
+		{
+			name: "plugin with backslash in name",
+			file: "plugin_with_backslash_in_name.hcl",
+			files: map[string]string{
+				"plugin_with_backslash_in_name.hcl": `
+plugin "..\\foo" {
+    enabled = true
+}`,
+			},
+			errCheck: func(err error) bool {
+				return err == nil || err.Error() != `plugin "..\foo": name is invalid. Must not be a path`
+			},
+		},
+		{
+			name: "plugin with relative path in source",
+			file: "plugin_with_relative_path_in_source.hcl",
+			files: map[string]string{
+				"plugin_with_relative_path_in_source.hcl": `
+plugin "foo" {
+    enabled = true
+
+    version = "0.1.0"
+    source = "github.com/foo/.."
+}`,
+			},
+			errCheck: func(err error) bool {
+				return err == nil || err.Error() != `plugin "foo": "source" is invalid. Must be a GitHub reference in the format "${host}/${owner}/${repo}"`
+			},
+		},
+		{
+			name: "plugin with path in version",
+			file: "plugin_with_path_in_version.hcl",
+			files: map[string]string{
+				"plugin_with_path_in_version.hcl": `
+plugin "foo" {
+    enabled = true
+
+    version = "../0.1.0"
+    source = "github.com/foo/bar"
+}`,
+			},
+			errCheck: func(err error) bool {
+				return err == nil || err.Error() != `plugin "foo": "version" is invalid. Must not be a path`
+			},
+		},
+		{
 			name: "plugin with invalid signature",
 			file: "plugin_with_invalid_signature.hcl",
 			files: map[string]string{

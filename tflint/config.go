@@ -694,6 +694,10 @@ func (c *Config) ValidateRules(rulesets ...RuleSet) error {
 }
 
 func (c *PluginConfig) validate() error {
+	if !isPathElement(c.Name) {
+		return fmt.Errorf(`plugin "%s": name is invalid. Must not be a path`, c.Name)
+	}
+
 	if c.Version != "" && c.Source == "" {
 		return fmt.Errorf(`plugin "%s": "source" attribute cannot be omitted when specifying "version"`, c.Name)
 	}
@@ -705,13 +709,17 @@ func (c *PluginConfig) validate() error {
 
 		parts := strings.Split(c.Source, "/")
 		// Expected `github.com/owner/repo` format
-		if len(parts) != 3 {
+		if len(parts) != 3 || !isPathElement(parts[0]) || !isPathElement(parts[1]) || !isPathElement(parts[2]) {
 			return fmt.Errorf(`plugin "%s": "source" is invalid. Must be a GitHub reference in the format "${host}/${owner}/${repo}"`, c.Name)
 		}
 
 		c.SourceHost = parts[0]
 		c.SourceOwner = parts[1]
 		c.SourceRepo = parts[2]
+
+		if !isPathElement(c.Version) {
+			return fmt.Errorf(`plugin "%s": "version" is invalid. Must not be a path`, c.Name)
+		}
 	}
 
 	if c.Signature != "" {
@@ -724,4 +732,10 @@ func (c *PluginConfig) validate() error {
 	}
 
 	return nil
+}
+
+// isPathElement returns whether s is a single element of a file path.
+// The source, version, and name of a plugin are joined to form its installation path.
+func isPathElement(s string) bool {
+	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\`)
 }
