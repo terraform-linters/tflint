@@ -46,6 +46,8 @@ func Discovery(config *tflint.Config) (*Plugin, error) {
 				}
 				return nil, fmt.Errorf(`Plugin "%s" not found. Did you run "tflint --init"?`, pluginCfg.Name)
 			}
+		} else if err != nil {
+			return nil, fmt.Errorf(`Failed to find plugin "%s"; %w`, pluginCfg.Name, err)
 		} else {
 			cmd = exec.Command(pluginPath)
 		}

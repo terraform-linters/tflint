@@ -180,6 +180,26 @@ func Test_Discovery_notFound(t *testing.T) {
 	}
 }
 
+func Test_Discovery_pluginDirError(t *testing.T) {
+	_, err := Discovery(&tflint.Config{
+		PluginDir: "~nonexistent-user/plugins",
+		Plugins: map[string]*tflint.PluginConfig{
+			"foo": {
+				Name:    "foo",
+				Enabled: true,
+			},
+		},
+	})
+
+	if err == nil {
+		t.Fatal("The error should have occurred, but didn't")
+	}
+	expected := `Failed to find plugin "foo"; cannot expand user-specific home dir`
+	if err.Error() != expected {
+		t.Fatalf("The error message is not matched: want=%s, got=%s", expected, err.Error())
+	}
+}
+
 func Test_Discovery_plugin_name_is_directory(t *testing.T) {
 	cwd, err := os.Getwd()
 	if err != nil {
