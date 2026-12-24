@@ -17,6 +17,24 @@ import (
 	"github.com/zclconf/go-cty/cty"
 )
 
+func TestFunctions_mocksStayInScope(t *testing.T) {
+	expr, diags := hclsyntax.ParseExpression([]byte(`provider::tflint::echo("hello")`), "test.hcl", hcl.InitialPos)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+
+	scope := &Scope{Data: &dataForTests{}}
+	if _, diags := scope.EvalExpr(expr, cty.DynamicPseudoType); diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	if _, exists := scope.Functions()["provider::tflint::echo"]; !exists {
+		t.Error("the scope lost its mock of a provider-defined function")
+	}
+	if _, exists := (&Scope{}).Functions()["provider::tflint::echo"]; exists {
+		t.Error("a mock of a provider-defined function reached another scope")
+	}
+}
+
 // TestFunctions tests that functions are callable through the functionality
 // in the langs package, via HCL.
 //

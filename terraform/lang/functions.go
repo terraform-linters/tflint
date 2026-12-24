@@ -4,6 +4,8 @@
 package lang
 
 import (
+	"sync"
+
 	"github.com/hashicorp/hcl/v2/ext/tryfunc"
 	ctyyaml "github.com/zclconf/go-cty-yaml"
 	"github.com/zclconf/go-cty/cty"
@@ -47,9 +49,28 @@ var templateFunctions = collections.NewSetCmp[string](
 	"templatestring",
 )
 
+// defaultFunctions is the table for every scope without a BaseDir or PureOnly.
+// Building it costs more than evaluating most expressions.
+var defaultFunctions = sync.OnceValue(func() map[string]function.Function {
+	return (&Scope{}).ownFunctions()
+})
+
 // Functions returns the set of functions that should be used to when evaluating
-// expressions in the receiving scope.
+// expressions in the receiving scope. Scopes can share the returned map, so
+// callers must not modify it.
 func (s *Scope) Functions() map[string]function.Function {
+	s.funcsLock.Lock()
+	shared := s.funcs == nil && s.BaseDir == "" && !s.PureOnly
+	s.funcsLock.Unlock()
+
+	if shared {
+		return defaultFunctions()
+	}
+	return s.ownFunctions()
+}
+
+// ownFunctions returns the table that belongs to the receiving scope alone.
+func (s *Scope) ownFunctions() map[string]function.Function {
 	s.funcsLock.Lock()
 	if s.funcs == nil {
 		// Some of our functions are just directly the cty stdlib functions.

@@ -112,6 +112,8 @@ func (s *Scope) evalContext(refs []*addrs.Reference, selfAddr addrs.Referenceabl
 		// Some provider-defined functions are supported,
 		// so only generate mocks for undefined functions
 		if _, exists := funcs[call.Name]; !exists {
+			// Other scopes share the default table, so the mock goes in our own.
+			funcs = s.ownFunctions()
 			funcs[call.Name] = NewMockFunction(call)
 		}
 	}

@@ -878,6 +878,75 @@ func TestApplyChanges(t *testing.T) {
 	}
 }
 
+func TestApplyChanges_resolvesLocalsAgain(t *testing.T) {
+	runner := TestRunner(t, map[string]string{"main.tf": `locals { foo = "before" }`})
+	expr, diags := hclsyntax.ParseExpression([]byte("local.foo"), "expr.tf", hcl.InitialPos)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+
+	evaluate := func() string {
+		val, diags := runner.Ctx.EvaluateExpr(expr, cty.String)
+		if diags.HasErrors() {
+			t.Fatal(diags)
+		}
+		return val.AsString()
+	}
+
+	if got := evaluate(); got != "before" {
+		t.Fatalf("local.foo = %q, want %q", got, "before")
+	}
+	if diags := runner.ApplyChanges(map[string][]byte{"main.tf": []byte(`locals { foo = "after" }`)}); diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	if got := evaluate(); got != "after" {
+		t.Fatalf("local.foo = %q after the change, want %q", got, "after")
+	}
+}
+
+func TestApplyChanges_resolvesLocalsAgainAfterError(t *testing.T) {
+	runner := TestRunner(t, map[string]string{"main.tf": `locals { foo = "before" }`, "other.tf": ""})
+	if got, want := evaluate(t, runner, "local.foo"), cty.StringVal("before"); !got.RawEquals(want) {
+		t.Fatalf("local.foo = %#v, want %#v", got, want)
+	}
+
+	diags := runner.ApplyChanges(map[string][]byte{"main.tf": []byte(`locals { foo = "after" }`), "other.tf": []byte("locals {")})
+	if !diags.HasErrors() {
+		t.Fatal("expected an error for other.tf")
+	}
+	if got, want := evaluate(t, runner, "local.foo"), cty.StringVal("after"); !got.RawEquals(want) {
+		t.Fatalf("local.foo = %#v after the change, want %#v", got, want)
+	}
+}
+
+func evaluate(t *testing.T, runner *Runner, src string) cty.Value {
+	t.Helper()
+	expr, diags := hclsyntax.ParseExpression([]byte(src), "expr.tf", hcl.InitialPos)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	val, diags := runner.Ctx.EvaluateExpr(expr, cty.DynamicPseudoType)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	return val
+}
+
+func TestApplyChanges_resolvesVariablesAgain(t *testing.T) {
+	runner := TestRunner(t, map[string]string{"main.tf": `variable "foo" { default = "1" }`})
+	if got, want := evaluate(t, runner, "var.foo"), cty.StringVal("1"); !got.RawEquals(want) {
+		t.Fatalf("var.foo = %#v, want %#v", got, want)
+	}
+
+	changed := "variable \"foo\" {\n  type    = number\n  default = \"1\"\n}"
+	if diags := runner.ApplyChanges(map[string][]byte{"main.tf": []byte(changed)}); diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	if got, want := evaluate(t, runner, "var.foo"), cty.NumberIntVal(1); !got.RawEquals(want) {
+		t.Fatalf("var.foo = %#v after the change, want %#v", got, want)
+	}
+}
+
 func Test_listVarRefs(t *testing.T) {
 	cases := []struct {
 		Name     string

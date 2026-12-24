@@ -281,6 +281,8 @@ func (r *Runner) ApplyChanges(changes map[string][]byte) hcl.Diagnostics {
 	}
 
 	diags := r.TFConfig.Module.Rebuild(changes)
+	// Rebuild applies the valid files even when it returns errors for others.
+	r.Ctx.ResetResolved()
 	if diags.HasErrors() {
 		return diags
 	}
