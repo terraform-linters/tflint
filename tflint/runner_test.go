@@ -294,13 +294,13 @@ func Test_RunnerFiles(t *testing.T) {
 func Test_LookupIssues(t *testing.T) {
 	tests := []struct {
 		name     string
-		in       string
+		in       []string
 		issues   Issues
 		expected Issues
 	}{
 		{
 			name: "multiple files",
-			in:   "template.tf",
+			in:   []string{"template.tf"},
 			issues: Issues{
 				{
 					Rule:    &testRule{},
@@ -332,7 +332,31 @@ func Test_LookupIssues(t *testing.T) {
 		},
 		{
 			name: "path normalization",
-			in:   "./template.tf",
+			in:   []string{"./template.tf"},
+			issues: Issues{
+				{
+					Rule:    &testRule{},
+					Message: "This is test rule",
+					Range: hcl.Range{
+						Filename: "template.tf",
+						Start:    hcl.Pos{Line: 1},
+					},
+				},
+			},
+			expected: Issues{
+				{
+					Rule:    &testRule{},
+					Message: "This is test rule",
+					Range: hcl.Range{
+						Filename: "template.tf",
+						Start:    hcl.Pos{Line: 1},
+					},
+				},
+			},
+		},
+		{
+			name: "same file given more than once",
+			in:   []string{"template.tf", "./template.tf"},
 			issues: Issues{
 				{
 					Rule:    &testRule{},
@@ -362,7 +386,7 @@ func Test_LookupIssues(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			runner.Issues = test.issues
 
-			got := runner.LookupIssues(test.in)
+			got := runner.LookupIssues(test.in...)
 			if diff := cmp.Diff(test.expected, got); diff != "" {
 				t.Fatal(diff)
 			}
