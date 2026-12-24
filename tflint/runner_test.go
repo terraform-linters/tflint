@@ -908,6 +908,21 @@ func evaluate(t *testing.T, runner *Runner, src string) cty.Value {
 	return val
 }
 
+func TestApplyChanges_resolvesVariablesAgain(t *testing.T) {
+	runner := TestRunner(t, map[string]string{"main.tf": `variable "foo" { default = "1" }`})
+	if got, want := evaluate(t, runner, "var.foo"), cty.StringVal("1"); !got.RawEquals(want) {
+		t.Fatalf("var.foo = %#v, want %#v", got, want)
+	}
+
+	changed := "variable \"foo\" {\n  type    = number\n  default = \"1\"\n}"
+	if diags := runner.ApplyChanges(map[string][]byte{"main.tf": []byte(changed)}); diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	if got, want := evaluate(t, runner, "var.foo"), cty.NumberIntVal(1); !got.RawEquals(want) {
+		t.Fatalf("var.foo = %#v after the change, want %#v", got, want)
+	}
+}
+
 func Test_listVarRefs(t *testing.T) {
 	cases := []struct {
 		Name     string

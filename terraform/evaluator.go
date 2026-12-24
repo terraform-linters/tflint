@@ -30,9 +30,10 @@ type Evaluator struct {
 	Config         *Config
 	VariableValues map[string]map[string]cty.Value
 
-	// locals caches the local values resolved by every scope of this evaluator.
-	// ResetLocals must be called when the module is rebuilt.
-	locals sync.Map
+	// resolved caches the input variables and local values resolved by every
+	// scope of this evaluator, by address. ResetResolved must be called when
+	// the module is rebuilt.
+	resolved sync.Map
 }
 
 // EvaluateExpr takes the given HCL expression and evaluates it to produce a value.
@@ -65,7 +66,7 @@ func (e *Evaluator) scope() *lang.Scope {
 	}
 	scope.Data = &evaluationData{
 		Scope:          scope,
-		Locals:         &e.locals,
+		Resolved:       &e.resolved,
 		Meta:           e.Meta,
 		ModulePath:     e.ModulePath,
 		Config:         e.Config,
@@ -76,7 +77,7 @@ func (e *Evaluator) scope() *lang.Scope {
 
 type evaluationData struct {
 	Scope          *lang.Scope
-	Locals         *sync.Map
+	Resolved       *sync.Map
 	Meta           *ContextMeta
 	ModulePath     addrs.ModuleInstance
 	Config         *Config
@@ -109,6 +110,12 @@ func (d *evaluationData) GetForEachAttr(addr addrs.ForEachAttr, rng hcl.Range) (
 
 func (d *evaluationData) GetInputVariable(addr addrs.InputVariable, rng hcl.Range) (cty.Value, hcl.Diagnostics) {
 	var diags hcl.Diagnostics
+
+	if d.Resolved != nil {
+		if val, exists := d.Resolved.Load(addr); exists {
+			return val.(cty.Value), diags
+		}
+	}
 
 	moduleConfig := d.Config.DescendentForInstance(d.ModulePath)
 	if moduleConfig == nil {
@@ -191,6 +198,10 @@ func (d *evaluationData) GetInputVariable(addr addrs.InputVariable, rng hcl.Rang
 		val = val.Mark(marks.Ephemeral)
 	}
 
+	// A value with errors is not cached, so that every evaluation reports them.
+	if d.Resolved != nil && !diags.HasErrors() {
+		d.Resolved.Store(addr, val)
+	}
 	return val, diags
 }
 
@@ -201,8 +212,8 @@ func (d *evaluationData) GetLocalValue(addr addrs.LocalValue, rng hcl.Range) (ct
 	if val, exists := d.Scope.ResolvedLocalValues[addr.Name]; exists {
 		return val, diags
 	}
-	if d.Locals != nil {
-		if val, exists := d.Locals.Load(addr.Name); exists {
+	if d.Resolved != nil {
+		if val, exists := d.Resolved.Load(addr); exists {
 			return val.(cty.Value), diags
 		}
 	}
@@ -245,8 +256,8 @@ func (d *evaluationData) GetLocalValue(addr addrs.LocalValue, rng hcl.Range) (ct
 
 	d.Scope.ResolvedLocalValues[addr.Name] = val
 	// A value with errors is not cached, so that every evaluation reports them.
-	if d.Locals != nil && !diags.HasErrors() {
-		d.Locals.Store(addr.Name, val)
+	if d.Resolved != nil && !diags.HasErrors() {
+		d.Resolved.Store(addr, val)
 	}
 	d.Scope.CallStack.Pop()
 	return val, diags
@@ -375,7 +386,8 @@ func nameSuggestion(given string, suggestions []string) string {
 	return ""
 }
 
-// ResetLocals forgets the resolved local values. Call it after the module's files change.
-func (e *Evaluator) ResetLocals() {
-	e.locals.Clear()
+// ResetResolved forgets the resolved input variables and local values. Call it
+// after the module's files change.
+func (e *Evaluator) ResetResolved() {
+	e.resolved.Clear()
 }
