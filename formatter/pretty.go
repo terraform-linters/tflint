@@ -13,7 +13,7 @@ import (
 	"github.com/terraform-linters/tflint/tflint"
 )
 
-var colorBold = color.New(color.Bold).SprintfFunc()
+var colorBold = color.New(color.Bold).SprintFunc()
 var colorHighlight = color.New(color.Bold).Add(color.Underline).SprintFunc()
 var colorError = color.New(color.FgRed).SprintFunc()
 var colorWarning = color.New(color.FgYellow).SprintFunc()
@@ -50,9 +50,9 @@ func (f *Formatter) prettyPrintIssueWithSource(issue *tflint.Issue, sources map[
 	fmt.Fprintf(
 		f.Stdout,
 		"%s: %s (%s)\n\n",
-		colorSeverity(issue.Rule.Severity()), colorBold(message), issue.Rule.Name(),
+		colorSeverity(issue.Rule.Severity()), colorBold(EscapeControl(message)), issue.Rule.Name(),
 	)
-	fmt.Fprintf(f.Stdout, "  on %s line %d:\n", issue.Range.Filename, issue.Range.Start.Line)
+	fmt.Fprintf(f.Stdout, "  on %s line %d:\n", EscapeControl(issue.Range.Filename), issue.Range.Start.Line)
 
 	var src []byte
 	if issue.Source != nil {
@@ -74,7 +74,7 @@ func (f *Formatter) prettyPrintIssueWithSource(issue *tflint.Issue, sources map[
 
 			beforeRange, highlightedRange, afterRange := lineRange.PartitionAround(issue.Range)
 			if highlightedRange.Empty() {
-				fmt.Fprintf(f.Stdout, "%4d: %s\n", lineRange.Start.Line, sc.Bytes())
+				fmt.Fprintf(f.Stdout, "%4d: %s\n", lineRange.Start.Line, maskControl(sc.Bytes()))
 			} else {
 				before := beforeRange.SliceBytes(src)
 				highlighted := highlightedRange.SliceBytes(src)
@@ -83,9 +83,9 @@ func (f *Formatter) prettyPrintIssueWithSource(issue *tflint.Issue, sources map[
 					f.Stdout,
 					"%4d: %s%s%s\n",
 					lineRange.Start.Line,
-					before,
-					colorHighlight(string(highlighted)),
-					after,
+					maskControl(before),
+					colorHighlight(string(maskControl(highlighted))),
+					maskControl(after),
 				)
 			}
 		}
@@ -94,7 +94,7 @@ func (f *Formatter) prettyPrintIssueWithSource(issue *tflint.Issue, sources map[
 	if len(issue.Callers) > 0 {
 		fmt.Fprint(f.Stdout, "\nCallers:\n")
 		for _, caller := range issue.Callers {
-			fmt.Fprintf(f.Stdout, "   %s\n", caller)
+			fmt.Fprintf(f.Stdout, "   %s\n", EscapeControl(caller.String()))
 		}
 	}
 
@@ -108,17 +108,18 @@ func (f *Formatter) prettyPrintIssueWithSource(issue *tflint.Issue, sources map[
 func (f *Formatter) prettyPrintErrors(err error, sources map[string][]byte, withIndent bool) {
 	mapErrors(err, errorMapper[struct{}]{
 		diagnostics: func(err error, diags hcl.Diagnostics) []struct{} {
-			fmt.Fprintf(f.Stderr, "%s:\n\n", err)
+			fmt.Fprintf(f.Stderr, "%s:\n\n", EscapeControl(err.Error()))
 
 			writer := hcl.NewDiagnosticTextWriter(f.Stderr, parseSources(sources), 0, !f.NoColor)
-			_ = writer.WriteDiagnostics(diags)
+			_ = writer.WriteDiagnostics(escapeDiagnostics(diags))
 			return nil
 		},
 		error: func(err error) struct{} {
+			message := escapeControl(err.Error(), "\t\n")
 			if withIndent {
-				fmt.Fprintf(f.Stderr, "%s %s\n", colorError("│"), err)
+				fmt.Fprintf(f.Stderr, "%s %s\n", colorError("│"), message)
 			} else {
-				fmt.Fprintf(f.Stderr, "%s\n", err)
+				fmt.Fprintf(f.Stderr, "%s\n", message)
 			}
 			return struct{}{}
 		},
@@ -146,7 +147,12 @@ func parseSources(sources map[string][]byte) map[string]*hcl.File {
 		if diags.HasErrors() {
 			log.Printf("[WARN] Failed to parse %s. This file is not available in output. Reason: %s", filename, diags.Error())
 		}
-		ret[filename] = file
+		if file == nil {
+			continue
+		}
+		file.Bytes = maskControl(file.Bytes)
+		file.Nav = escapedNav{nav: file.Nav}
+		ret[EscapeControl(filename)] = file
 	}
 
 	return ret

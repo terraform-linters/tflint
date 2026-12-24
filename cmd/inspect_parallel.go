@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/terraform-linters/tflint/formatter"
 	"github.com/terraform-linters/tflint/tflint"
 )
 
@@ -48,12 +49,12 @@ func (cli *CLI) inspectParallel(opts Options) int {
 	for worker := range workers {
 		stdout, err := io.ReadAll(worker.stdout)
 		if err != nil {
-			cli.formatter.PrintErrorParallel(fmt.Errorf("Failed to read stdout in %s; %w", worker.dir, err), cli.sources)
+			cli.formatter.PrintErrorParallel(fmt.Errorf("Failed to read stdout in %s; %w", formatter.EscapeControl(worker.dir), err), cli.sources)
 			continue
 		}
 		stderr, err := io.ReadAll(worker.stderr)
 		if err != nil {
-			cli.formatter.PrintErrorParallel(fmt.Errorf("Failed to read stderr in %s; %w", worker.dir, err), cli.sources)
+			cli.formatter.PrintErrorParallel(fmt.Errorf("Failed to read stderr in %s; %w", formatter.EscapeControl(worker.dir), err), cli.sources)
 			continue
 		}
 		if worker.err != nil {
@@ -64,7 +65,7 @@ func (cli *CLI) inspectParallel(opts Options) int {
 			}
 
 			log.Printf("[DEBUG] Failed to run in %s; %s; stdout=%s", worker.dir, worker.err, stdout)
-			cli.formatter.PrintErrorParallel(fmt.Errorf("Failed to run in %s; %w\n\n%s", worker.dir, worker.err, stderr), cli.sources)
+			cli.formatter.PrintErrorParallel(fmt.Errorf("Failed to run in %s; %w\n\n%s", formatter.EscapeControl(worker.dir), worker.err, stderr), cli.sources)
 			continue
 		}
 
@@ -77,7 +78,7 @@ func (cli *CLI) inspectParallel(opts Options) int {
 
 		if len(stderr) > 0 {
 			// Regardless of format, output to stderr is synchronized.
-			cli.formatter.PrettyPrintStderr(fmt.Sprintf("An output to stderr found in %s\n\n%s\n", worker.dir, stderr))
+			cli.formatter.PrettyPrintStderr(fmt.Sprintf("An output to stderr found in %s\n\n%s\n", formatter.EscapeControl(worker.dir), stderr))
 		}
 	}
 

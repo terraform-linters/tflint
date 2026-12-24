@@ -106,7 +106,7 @@ func (l *Loader) moduleWalkerFunc(walkLocal, walkRemote bool) ModuleWalkerFunc {
 					{
 						Severity: hcl.DiagError,
 						Summary:  fmt.Sprintf(`"%s" module is not found`, req.Name),
-						Detail:   fmt.Sprintf(`The module directory "%s" does not exist or cannot be read.`, filepath.Join(l.baseDir, dir)),
+						Detail:   fmt.Sprintf(`The module directory %q does not exist or cannot be read.`, filepath.Join(l.baseDir, dir)),
 						Subject:  &req.CallRange,
 					},
 				}
