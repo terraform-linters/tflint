@@ -34,12 +34,20 @@ func (cli *CLI) inspect(opts Options) int {
 			filterFiles = append(filterFiles, files...)
 		}
 
-		// Join with the working directory to create the fullpath
+		// Issue filenames are relative to the original working directory, so make filters relative to it too.
+		// --chdir may be an absolute path, so it cannot be used as the prefix as is.
+		wd, err := os.Getwd()
+		if err != nil {
+			return fmt.Errorf("Failed to determine current working directory; %w", err)
+		}
+		baseDir, err := filepath.Rel(cli.originalWorkingDir, wd)
+		if err != nil {
+			return fmt.Errorf("Failed to determine base dir; %w", err)
+		}
 		for i, file := range filterFiles {
-			filterFiles[i] = filepath.Join(opts.Chdir, file)
+			filterFiles[i] = filepath.Join(baseDir, file)
 		}
 
-		var err error
 		issues, changes, err = cli.inspectModule(opts, ".", filterFiles)
 		return err
 	})
