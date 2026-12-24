@@ -49,5 +49,16 @@ jobs:
       uses: actions/setup-go@v7.1.0
       with:
         go-version-file: 'go.mod'
+    # GO-2026-5932 marks golang.org/x/crypto/openpgp as unmaintained and has no fixed version.
+    # Remove the exception once a replacement can verify plugin signatures.
     - name: Run govulncheck
-      run: go tool govulncheck
+      run: |
+        go tool govulncheck -format json ./... > "$RUNNER_TEMP/govulncheck.json"
+        findings=$(jq -rn '[inputs.finding
+          | select(.trace[0].function and .osv != "GO-2026-5932")
+          | "\(.osv): \(.trace[0].package)@\(.trace[0].version), fixed in \(.fixed_version // "N/A")"]
+          | unique[]' "$RUNNER_TEMP/govulncheck.json")
+        if [ -n "$findings" ]; then
+          echo "$findings"
+          exit 1
+        fi
