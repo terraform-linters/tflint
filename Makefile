@@ -10,7 +10,7 @@ test: prepare
 
 build:
 	mkdir -p dist
-	go build -v -o dist/tflint
+	go build -v -ldflags "-s -w" -o dist/tflint
 
 install:
 	go install
