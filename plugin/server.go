@@ -167,8 +167,12 @@ func (s *GRPCServer) EvaluateExpr(expr hcl.Expression, opts sdk.EvaluateExprOpti
 // However, some ranges may be syntactically valid but not actually represent an expression.
 // In these cases, the "expression" is still provided as context and the client should ignore any errors when attempting to evaluate it.
 func (s *GRPCServer) EmitIssue(rule sdk.Rule, message string, location hcl.Range, fixable bool) (bool, error) {
+	// The expression context is only used to emit issues in called modules.
+	if s.runner.TFConfig.Path.IsRoot() {
+		return s.runner.EmitIssue(rule, message, location, fixable), nil
+	}
+
 	// If the issue range represents an expression, it is emitted based on that context.
-	// This is required to emit issues in called modules.
 	expr, err := s.getExprFromRange(location)
 	if err != nil {
 		// If the range does not represent an expression, just emit it without context.
