@@ -117,7 +117,7 @@ func (f *Formatter) checkstyleErrors(err error) []*checkstyleError {
 					Line:     rng.Start.Line,
 					Column:   rng.Start.Column,
 					Severity: fromHclSeverity(diag.Severity),
-					Message:  diag.Detail,
+					Message:  diagMessage(diag),
 					filename: rng.Filename,
 				}
 			}

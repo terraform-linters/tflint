@@ -66,6 +66,7 @@ func (f *Formatter) junitErrors(err error) []formatter.JUnitTestCase {
 			cases := make([]formatter.JUnitTestCase, len(diags))
 			for i, diag := range diags {
 				rng := diagRange(diag)
+				msg := diagMessage(diag)
 				cases[i] = formatter.JUnitTestCase{
 					// Include the range so that diagnostics sharing a summary
 					// (e.g. the same error on different lines) still produce
@@ -80,13 +81,13 @@ func (f *Formatter) junitErrors(err error) []formatter.JUnitTestCase {
 							rng.Start.Column,
 							rng.End.Line,
 							rng.End.Column,
-							diag.Detail,
+							msg,
 						),
 						Type: fromHclSeverity(diag.Severity),
 						Contents: fmt.Sprintf(
 							"%s: %s\nSummary: %s\nRange: %s:%d,%d-%d,%d",
 							fromHclSeverity(diag.Severity),
-							diag.Detail,
+							msg,
 							diag.Summary,
 							rng.Filename,
 							rng.Start.Line,

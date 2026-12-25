@@ -183,6 +183,30 @@ func Test_junitPrint(t *testing.T) {
   </testsuite>
 </testsuites>`,
 		},
+		{
+			Name: "diagnostics with empty detail fall back to summary",
+			Error: hcl.Diagnostics{
+				&hcl.Diagnostic{
+					Severity: hcl.DiagError,
+					Summary:  "summary",
+					Detail:   "",
+					Subject: &hcl.Range{
+						Filename: "test.tf",
+						Start:    hcl.Pos{Line: 1, Column: 1, Byte: 0},
+						End:      hcl.Pos{Line: 1, Column: 4, Byte: 3},
+					},
+				},
+			},
+			Stdout: `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite tests="1" failures="1" time="0" name="">
+    <properties></properties>
+    <testcase classname="test.tf" name="summary test.tf:1,1-4" time="0">
+      <failure message="test.tf:1,1-1,4: summary" type="error">error: summary&#xA;Summary: summary&#xA;Range: test.tf:1,1-1,4</failure>
+    </testcase>
+  </testsuite>
+</testsuites>`,
+		},
 	}
 
 	for _, tc := range cases {
