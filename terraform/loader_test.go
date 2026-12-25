@@ -603,6 +603,39 @@ func TestLoadValuesFiles_withArgDir(t *testing.T) {
 	})
 }
 
+func TestLoadValuesFiles_withVirtualFs(t *testing.T) {
+	fs := afero.Afero{Fs: afero.NewMemMapFs()}
+	err := fs.WriteFile("terraform.tfvars", []byte(`default = "terraform.tfvars"`), os.ModePerm)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	originalWd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	loader, err := NewLoader(fs, originalWd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ret, diags := loader.LoadValuesFiles(".")
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+
+	expected := []InputValues{
+		{
+			"default": {
+				Value: cty.StringVal("terraform.tfvars"),
+			},
+		},
+	}
+
+	if !reflect.DeepEqual(expected, ret) {
+		t.Fatalf("Unexpected input values are received: expected=%#v actual=%#v", expected, ret)
+	}
+}
+
 func TestLoadValuesFiles_invalidValuesFile(t *testing.T) {
 	withinFixtureDir(t, "invalid_values_files", func(dir string) {
 		loader, err := NewLoader(afero.Afero{Fs: afero.NewOsFs()}, dir)
