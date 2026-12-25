@@ -287,7 +287,28 @@ func (r *Runner) ApplyChanges(changes map[string][]byte) hcl.Diagnostics {
 		return diags
 	}
 	maps.Copy(r.changes, changes)
+	r.reloadAnnotations(changes)
 	return nil
+}
+
+// reloadAnnotations reads annotations again from the files changed by autofix,
+// because a fix can move them to other lines.
+func (r *Runner) reloadAnnotations(changes map[string][]byte) {
+	// Module runners share the map and report issues at the original lines.
+	annotations := maps.Clone(r.annotations)
+	for path := range changes {
+		// The only possible error is a moved tflint-ignore-file, and the original is kept below.
+		reloaded, _ := NewAnnotations(path, r.TFConfig.Module.Files[path])
+		// File annotations do not depend on lines, so keep the original ones
+		// even if a fix removed the comment along with the block below it.
+		for _, annotation := range annotations[path] {
+			if _, ok := annotation.(*FileAnnotation); ok {
+				reloaded = append(reloaded, annotation)
+			}
+		}
+		annotations[path] = reloaded
+	}
+	r.annotations = annotations
 }
 
 // ClearChanges clears changes

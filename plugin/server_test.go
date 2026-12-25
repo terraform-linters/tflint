@@ -196,10 +196,11 @@ resource "aws_instance" "bar" {
 
 func TestGetFile(t *testing.T) {
 	tests := []struct {
-		Name    string
-		Arg     string
-		Changes map[string][]byte
-		Want    string
+		Name        string
+		Arg         string
+		Changes     map[string][]byte
+		RootChanges map[string][]byte
+		Want        string
 	}{
 		{
 			Name: "get test1.tf",
@@ -244,6 +245,20 @@ resource "aws_instance" "foo" {
 	instance_type = "t3.nano"
 }`,
 		},
+		{
+			Name: "get autofixed file from root module",
+			Arg:  "test_on_root1.tf",
+			RootChanges: map[string][]byte{
+				"test_on_root1.tf": []byte(`
+resource "aws_instance" "foo" {
+	instance_type = "t3.nano"
+}`),
+			},
+			Want: `
+resource "aws_instance" "foo" {
+	instance_type = "t3.nano"
+}`,
+		},
 	}
 
 	for _, test := range tests {
@@ -270,6 +285,9 @@ resource "aws_instance" "foo" {
 			server := NewGRPCServer(runner, rootRunner, files, SDKVersion)
 
 			if diags := runner.ApplyChanges(test.Changes); diags.HasErrors() {
+				t.Fatal(diags)
+			}
+			if diags := rootRunner.ApplyChanges(test.RootChanges); diags.HasErrors() {
 				t.Fatal(diags)
 			}
 

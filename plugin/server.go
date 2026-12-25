@@ -81,8 +81,12 @@ func (s *GRPCServer) GetFile(name string) (*hcl.File, error) {
 	if file, exists := s.runner.Files()[name]; exists {
 		return file, nil
 	}
-	// If the file is not found in the current module, it may be in other modules (e.g. root module).
-	log.Printf(`[DEBUG] The file "%s" is not found in the current module. Fall back to global caches.`, name)
+	// Autofix may also have changed the root module, so do not fall back to the original file for it.
+	if file, exists := s.rootRunner.Files()[name]; exists {
+		return file, nil
+	}
+	// If the file is not found in the root module either, it may be in other modules.
+	log.Printf(`[DEBUG] The file "%s" is not found in the current and root modules. Fall back to global caches.`, name)
 	return s.files[name], nil
 }
 
