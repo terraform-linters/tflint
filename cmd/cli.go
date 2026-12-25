@@ -158,7 +158,13 @@ func findWorkingDirs(opts Options) ([]string, error) {
 	workingDirs := []string{}
 
 	if opts.Recursive {
-		err := filepath.WalkDir(baseDir, func(path string, d os.DirEntry, err error) error {
+		root := baseDir
+		// WalkDir does not follow a symbolic link passed as the root unless it ends with a separator.
+		if info, err := os.Lstat(baseDir); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			root += string(filepath.Separator)
+		}
+
+		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
@@ -167,7 +173,9 @@ func findWorkingDirs(opts Options) ([]string, error) {
 			}
 			// hidden directories are skipped, but never the base directory itself:
 			// its name can start with a dot even when it is not hidden (e.g. "..", "./").
-			if path != baseDir && strings.HasPrefix(d.Name(), ".") {
+			if path == root {
+				path = baseDir
+			} else if strings.HasPrefix(d.Name(), ".") {
 				return filepath.SkipDir
 			}
 

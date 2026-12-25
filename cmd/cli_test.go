@@ -108,6 +108,27 @@ func TestFindWorkingDirs(t *testing.T) {
 	}
 }
 
+func TestFindWorkingDirs_symlink(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, dir := range []string{"root/a", "root/.hidden"} {
+		if err := os.MkdirAll(filepath.FromSlash(dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("root", "link"); err != nil {
+		t.Skipf("cannot create a symbolic link: %s", err)
+	}
+
+	got, err := findWorkingDirs(Options{Recursive: true, Chdir: "link"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"link", filepath.Join("link", "a")}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("working directories mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestRun_workerErrorIgnoresConfigFormat(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{
