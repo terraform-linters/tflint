@@ -106,7 +106,7 @@ func (f *Formatter) sarifAddErrors(errRun *sarif.Run, err error) {
 
 				result := errRun.CreateResultForRule(rule.ID).
 					WithLevel(fromHclSeverity(diag.Severity)).
-					WithMessage(sarif.NewTextMessage(diag.Detail))
+					WithMessage(sarif.NewTextMessage(diagMessage(diag)))
 
 				if diag.Subject != nil && diag.Subject.Filename != "" {
 					location := sarif.NewPhysicalLocation().
