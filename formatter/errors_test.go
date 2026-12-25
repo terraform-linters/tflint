@@ -96,3 +96,36 @@ func Test_mapErrors(t *testing.T) {
 		})
 	}
 }
+
+func Test_diagMessage(t *testing.T) {
+	tests := []struct {
+		name     string
+		diag     *hcl.Diagnostic
+		expected string
+	}{
+		{
+			name: "returns detail when present",
+			diag: &hcl.Diagnostic{
+				Summary: "summary",
+				Detail:  "detail",
+			},
+			expected: "detail",
+		},
+		{
+			name: "falls back to summary when detail is empty",
+			diag: &hcl.Diagnostic{
+				Summary: "summary",
+				Detail:  "",
+			},
+			expected: "summary",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := diagMessage(tt.diag); got != tt.expected {
+				t.Errorf("diagMessage() = %q, want %q", got, tt.expected)
+			}
+		})
+	}
+}
