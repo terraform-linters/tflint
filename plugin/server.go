@@ -77,8 +77,8 @@ func (s *GRPCServer) GetModuleContent(bodyS *hclext.BodySchema, opts sdk.GetModu
 
 // GetFile returns the hcl.File based on passed the file name.
 func (s *GRPCServer) GetFile(name string) (*hcl.File, error) {
-	// Considering that autofix has been applied, prioritize returning the value of runner.Files().
-	if file, exists := s.runner.Files()[name]; exists {
+	// Considering that autofix has been applied, prioritize returning the file of the runner.
+	if file := s.runner.File(name); file != nil {
 		return file, nil
 	}
 	// Autofix may also have changed the root module, so do not fall back to the original file for it.
