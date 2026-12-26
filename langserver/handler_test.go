@@ -32,6 +32,14 @@ func Test_uriToPath(t *testing.T) {
 	}
 }
 
+func Test_uriToPath_notLocalFile(t *testing.T) {
+	for _, uri := range []lsp.DocumentURI{"untitled:Untitled-1", "file://server/share/main.tf"} {
+		if path, err := uriToPath(uri); err == nil {
+			t.Errorf("%s: expected an error, got %q", uri, path)
+		}
+	}
+}
+
 func Test_pathToURI(t *testing.T) {
 	for _, test := range pathToURITests {
 		t.Run(test.name, func(t *testing.T) {

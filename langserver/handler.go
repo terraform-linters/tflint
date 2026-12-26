@@ -268,15 +268,18 @@ func toLSPPosition(src []byte, pos hcl.Pos) lsp.Position {
 }
 
 func uriToPath(uri lsp.DocumentURI) (string, error) {
-	uriToReplace, err := url.PathUnescape(string(uri))
+	u, err := url.Parse(string(uri))
 	if err != nil {
 		return "", err
 	}
+	if u.Scheme != "file" || u.Host != "" {
+		return "", fmt.Errorf("not a local file URI: %s", uri)
+	}
 
 	if runtime.GOOS == "windows" {
-		return strings.Replace(uriToReplace, "file:///", "", 1), nil
+		return strings.TrimPrefix(u.Path, "/"), nil
 	}
-	return strings.Replace(uriToReplace, "file://", "", 1), nil
+	return u.Path, nil
 }
 
 func pathToURI(path string) lsp.DocumentURI {
