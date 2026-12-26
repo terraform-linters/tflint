@@ -281,19 +281,12 @@ func uriToPath(uri lsp.DocumentURI) (string, error) {
 
 func pathToURI(path string) lsp.DocumentURI {
 	path = filepath.ToSlash(path)
-	parts := strings.SplitN(path, "/", 2)
-
-	head := parts[0]
-	if head != "" {
-		head = "/" + head
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
 	}
 
-	rest := ""
-	if len(parts) > 1 {
-		rest = "/" + parts[1]
-	}
-
-	return lsp.DocumentURI("file://" + head + rest)
+	uri := url.URL{Scheme: "file", Path: path}
+	return lsp.DocumentURI(uri.String())
 }
 
 func toLSPSeverity(severity tflint.Severity) lsp.DiagnosticSeverity {
