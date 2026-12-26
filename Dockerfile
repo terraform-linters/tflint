@@ -8,7 +8,7 @@ WORKDIR /tflint
 COPY . /tflint
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH make build
 
-FROM alpine:3.25.0
+FROM alpine:3.25.1
 
 LABEL maintainer=terraform-linters
 
