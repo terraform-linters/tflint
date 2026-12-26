@@ -34,11 +34,6 @@ func (cli *CLI) inspect(opts Options) int {
 			filterFiles = append(filterFiles, files...)
 		}
 
-		// Join with the working directory to create the fullpath
-		for i, file := range filterFiles {
-			filterFiles[i] = filepath.Join(opts.Chdir, file)
-		}
-
 		var err error
 		issues, changes, err = cli.inspectModule(opts, ".", filterFiles)
 		return err
@@ -100,6 +95,10 @@ func (cli *CLI) inspectModule(opts Options, dir string, filterFiles []string) (t
 	cli.loader, err = terraform.NewLoader(afero.Afero{Fs: afero.NewOsFs()}, cli.originalWorkingDir)
 	if err != nil {
 		return issues, changes, fmt.Errorf("Failed to prepare loading; %w", err)
+	}
+	// Issue filenames are relative to the original working directory, so the filters must be too
+	for i, file := range filterFiles {
+		filterFiles[i] = filepath.Join(cli.loader.BaseDir(), file)
 	}
 	if opts.ActAsWorker && !cli.loader.IsConfigDir(dir) {
 		// Ignore non-module directories in worker mode

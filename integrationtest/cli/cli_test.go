@@ -417,6 +417,13 @@ func TestIntegration(t *testing.T) {
 			stdout:  fmt.Sprintf("%s (aws_instance_example_type)", color.New(color.Bold).Sprint("instance type is m5.2xlarge")),
 		},
 		{
+			name:    "absolute --chdir and --filter",
+			command: "./tflint --chdir=$PWD/subdir --filter=main.tf",
+			dir:     "chdir",
+			status:  cmd.ExitCodeIssuesFound,
+			stdout:  fmt.Sprintf("%s (aws_instance_example_type)", color.New(color.Bold).Sprint("instance type is m5.2xlarge")),
+		},
+		{
 			name:    "--chdir and format config",
 			command: "./tflint --chdir=subdir", // Apply config in subdir
 			dir:     "chdir_format",
@@ -449,6 +456,10 @@ func TestIntegration(t *testing.T) {
 				t.Fatal(err)
 			}
 			args := strings.Split(test.command, " ")
+			for i, arg := range args {
+				// Expanded after splitting, the path may contain spaces
+				args[i] = strings.ReplaceAll(arg, "$PWD", testDir)
+			}
 
 			got := cli.Run(args)
 
