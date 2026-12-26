@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"runtime"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -18,45 +18,44 @@ import (
 	"github.com/sourcegraph/jsonrpc2"
 )
 
-func Test_uriToPath_windows(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		return
-	}
-
-	uri := lsp.DocumentURI("file:///c%3A/example%20directory")
-	value, _ := uriToPath(uri)
-	expected := "c:/example directory"
-
-	if !cmp.Equal(expected, value) {
-		t.Fatalf("Diff: %s", cmp.Diff(expected, value))
-	}
-}
-
-func Test_uriToPath_others(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		return
-	}
-
-	uri := lsp.DocumentURI("file:///example%20directory")
-	value, _ := uriToPath(uri)
-	expected := "/example directory"
-
-	if !cmp.Equal(expected, value) {
-		t.Fatalf("Diff: %s", cmp.Diff(expected, value))
+func Test_uriToPath(t *testing.T) {
+	for _, test := range uriToPathTests {
+		t.Run(test.name, func(t *testing.T) {
+			path, err := uriToPath(test.uri)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.expected, path); diff != "" {
+				t.Fatalf("Diff: %s", diff)
+			}
+		})
 	}
 }
 
-func Test_uriToPath_plusSign(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		return
+func Test_uriToPath_notLocalFile(t *testing.T) {
+	for _, uri := range []lsp.DocumentURI{"untitled:Untitled-1", "file://server/share/main.tf"} {
+		if path, err := uriToPath(uri); err == nil {
+			t.Errorf("%s: expected an error, got %q", uri, path)
+		}
 	}
+}
 
-	uri := lsp.DocumentURI("file:///example/c++/main.tf")
-	value, _ := uriToPath(uri)
-	expected := "/example/c++/main.tf"
+func Test_pathToURI(t *testing.T) {
+	for _, test := range pathToURITests {
+		t.Run(test.name, func(t *testing.T) {
+			uri := pathToURI(test.path)
+			if diff := cmp.Diff(test.expected, uri); diff != "" {
+				t.Fatalf("Diff: %s", diff)
+			}
 
-	if !cmp.Equal(expected, value) {
-		t.Fatalf("Diff: %s", cmp.Diff(expected, value))
+			path, err := uriToPath(uri)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(filepath.ToSlash(test.path), path); diff != "" {
+				t.Fatalf("Round trip diff: %s", diff)
+			}
+		})
 	}
 }
 
