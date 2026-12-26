@@ -136,6 +136,22 @@ a\rb.tf:1:1: Error - variable "a\nb\x1b[2J" is unused (test_rule)
 			Stdout: `a\rb.tf:1:1: error - a\nb\x1b[2J. first\nsecond\x1b[2J` + "\n",
 		},
 		{
+			Name: "diagnostics with empty detail",
+			Error: hcl.Diagnostics{
+				&hcl.Diagnostic{
+					Severity: hcl.DiagError,
+					Summary:  "summary",
+					Detail:   "",
+					Subject: &hcl.Range{
+						Filename: "test.tf",
+						Start:    hcl.Pos{Line: 1, Column: 1, Byte: 0},
+						End:      hcl.Pos{Line: 1, Column: 4, Byte: 3},
+					},
+				},
+			},
+			Stdout: "test.tf:1:1: error - summary\n",
+		},
+		{
 			Name: "joined errors",
 			Error: errors.Join(
 				errors.New("an error occurred"),

@@ -21,6 +21,16 @@ func diagRange(diag *hcl.Diagnostic) hcl.Range {
 	return *diag.Subject
 }
 
+// diagMessage returns the diagnostic's detail text, falling back to its summary
+// when Detail is empty. hcl treats Detail as optional, so formatters that
+// render a primary message field use this to avoid emitting an empty message.
+func diagMessage(diag *hcl.Diagnostic) string {
+	if diag.Detail != "" {
+		return diag.Detail
+	}
+	return diag.Summary
+}
+
 func mapErrors[T any](err error, mapper errorMapper[T]) []T {
 	if err == nil {
 		return []T{}

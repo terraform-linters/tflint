@@ -35,6 +35,18 @@ func (f *Formatter) compactPrintErrors(err error, sources map[string][]byte) {
 		diagnostics: func(_ error, diags hcl.Diagnostics) []struct{} {
 			for _, diag := range diags {
 				rng := diagRange(diag)
+				if diag.Detail == "" {
+					fmt.Fprintf(
+						f.Stdout,
+						"%s:%d:%d: %s - %s\n",
+						EscapeControl(rng.Filename),
+						rng.Start.Line,
+						rng.Start.Column,
+						fromHclSeverity(diag.Severity),
+						EscapeControl(diag.Summary),
+					)
+					continue
+				}
 				fmt.Fprintf(
 					f.Stdout,
 					"%s:%d:%d: %s - %s. %s\n",

@@ -881,6 +881,82 @@ func Test_sarifPrint(t *testing.T) {
   ]
 }`, tflint.Version, tflint.Version),
 		},
+		{
+			Name: "HCL diagnostics with empty detail fall back to summary",
+			Error: hcl.Diagnostics{
+				&hcl.Diagnostic{
+					Severity: hcl.DiagError,
+					Summary:  "summary",
+					Detail:   "",
+					Subject: &hcl.Range{
+						Filename: "test.tf",
+						Start:    hcl.Pos{Line: 1, Column: 1, Byte: 0},
+						End:      hcl.Pos{Line: 1, Column: 4, Byte: 3},
+					},
+				},
+			},
+			Stdout: fmt.Sprintf(`{
+  "version": "2.1.0",
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "informationUri": "https://github.com/terraform-linters/tflint",
+          "name": "tflint",
+          "rules": [],
+          "version": "%s"
+        }
+      },
+      "results": []
+    },
+    {
+      "tool": {
+        "driver": {
+          "informationUri": "https://github.com/terraform-linters/tflint",
+          "name": "tflint-errors",
+          "rules": [
+            {
+              "id": "summary",
+              "shortDescription": {
+                "text": ""
+              }
+            }
+          ],
+          "version": "%s"
+        }
+      },
+      "results": [
+        {
+          "ruleId": "summary",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "summary"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "test.tf"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1,
+                  "endLine": 1,
+                  "endColumn": 4,
+                  "byteOffset": 0,
+                  "byteLength": 3
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}`, tflint.Version, tflint.Version),
+		},
 	}
 
 	for _, tc := range cases {
