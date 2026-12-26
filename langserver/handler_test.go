@@ -8,7 +8,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -19,130 +18,34 @@ import (
 	"github.com/sourcegraph/jsonrpc2"
 )
 
-func Test_uriToPath_windows(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		return
-	}
-
-	uri := lsp.DocumentURI("file:///c%3A/example%20directory")
-	value, _ := uriToPath(uri)
-	expected := "c:/example directory"
-
-	if !cmp.Equal(expected, value) {
-		t.Fatalf("Diff: %s", cmp.Diff(expected, value))
-	}
-}
-
-func Test_uriToPath_others(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		return
-	}
-
-	uri := lsp.DocumentURI("file:///example%20directory")
-	value, _ := uriToPath(uri)
-	expected := "/example directory"
-
-	if !cmp.Equal(expected, value) {
-		t.Fatalf("Diff: %s", cmp.Diff(expected, value))
-	}
-}
-
-func Test_uriToPath_plusSign(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		return
-	}
-
-	uri := lsp.DocumentURI("file:///example/c++/main.tf")
-	value, _ := uriToPath(uri)
-	expected := "/example/c++/main.tf"
-
-	if !cmp.Equal(expected, value) {
-		t.Fatalf("Diff: %s", cmp.Diff(expected, value))
-	}
-}
-
-func Test_pathToURI_windows(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		return
-	}
-
-	path := `c:\example directory\main.tf`
-	uri := pathToURI(path)
-	expected := lsp.DocumentURI("file:///c:/example%20directory/main.tf")
-
-	if !cmp.Equal(expected, uri) {
-		t.Fatalf("Diff: %s", cmp.Diff(expected, uri))
-	}
-
-	value, err := uriToPath(uri)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !cmp.Equal(filepath.ToSlash(path), value) {
-		t.Fatalf("Round trip diff: %s", cmp.Diff(filepath.ToSlash(path), value))
-	}
-}
-
-func Test_pathToURI_others(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		return
-	}
-
-	tests := []struct {
-		name     string
-		path     string
-		expected lsp.DocumentURI
-	}{
-		{
-			name:     "plain",
-			path:     "/example/main.tf",
-			expected: "file:///example/main.tf",
-		},
-		{
-			name:     "space",
-			path:     "/example directory/main.tf",
-			expected: "file:///example%20directory/main.tf",
-		},
-		{
-			name:     "hash",
-			path:     "/example#1/main.tf",
-			expected: "file:///example%231/main.tf",
-		},
-		{
-			name:     "question mark",
-			path:     "/example?/main.tf",
-			expected: "file:///example%3F/main.tf",
-		},
-		{
-			name:     "percent sign",
-			path:     "/100%/main.tf",
-			expected: "file:///100%25/main.tf",
-		},
-		{
-			name:     "plus sign",
-			path:     "/example/c++/main.tf",
-			expected: "file:///example/c++/main.tf",
-		},
-		{
-			name:     "non-ASCII",
-			path:     "/příklad/main.tf",
-			expected: "file:///p%C5%99%C3%ADklad/main.tf",
-		},
-	}
-
-	for _, test := range tests {
+func Test_uriToPath(t *testing.T) {
+	for _, test := range uriToPathTests {
 		t.Run(test.name, func(t *testing.T) {
-			uri := pathToURI(test.path)
-			if !cmp.Equal(test.expected, uri) {
-				t.Fatalf("Diff: %s", cmp.Diff(test.expected, uri))
-			}
-
-			value, err := uriToPath(uri)
+			path, err := uriToPath(test.uri)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !cmp.Equal(test.path, value) {
-				t.Fatalf("Round trip diff: %s", cmp.Diff(test.path, value))
+			if diff := cmp.Diff(test.expected, path); diff != "" {
+				t.Fatalf("Diff: %s", diff)
+			}
+		})
+	}
+}
+
+func Test_pathToURI(t *testing.T) {
+	for _, test := range pathToURITests {
+		t.Run(test.name, func(t *testing.T) {
+			uri := pathToURI(test.path)
+			if diff := cmp.Diff(test.expected, uri); diff != "" {
+				t.Fatalf("Diff: %s", diff)
+			}
+
+			path, err := uriToPath(uri)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(filepath.ToSlash(test.path), path); diff != "" {
+				t.Fatalf("Round trip diff: %s", diff)
 			}
 		})
 	}
