@@ -67,6 +67,12 @@ func NewLoader(fs afero.Afero, originalWd string) (*Loader, error) {
 	return ret, nil
 }
 
+// BaseDir returns the working directory relative to the original working directory.
+// The paths of the loaded files are prefixed with it.
+func (l *Loader) BaseDir() string {
+	return l.baseDir
+}
+
 // LoadRootModule reads the root module using the loader's parser options.
 func (l *Loader) LoadRootModule(dir string) (*Module, hcl.Diagnostics) {
 	return l.parser.LoadConfigDir(l.baseDir, dir)

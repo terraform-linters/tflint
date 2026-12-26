@@ -20,11 +20,6 @@ func TestIntegration(t *testing.T) {
 		tflint.DisableBundledPlugin = false
 	}()
 
-	absSubdir, err := filepath.Abs(filepath.Join("chdir", "subdir"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	tests := []struct {
 		name    string
 		command string
@@ -423,7 +418,7 @@ func TestIntegration(t *testing.T) {
 		},
 		{
 			name:    "absolute --chdir and --filter",
-			command: fmt.Sprintf("./tflint --chdir=%s --filter=main.tf", absSubdir),
+			command: "./tflint --chdir=$PWD/subdir --filter=main.tf",
 			dir:     "chdir",
 			status:  cmd.ExitCodeIssuesFound,
 			stdout:  fmt.Sprintf("%s (aws_instance_example_type)", color.New(color.Bold).Sprint("instance type is m5.2xlarge")),
@@ -461,6 +456,10 @@ func TestIntegration(t *testing.T) {
 				t.Fatal(err)
 			}
 			args := strings.Split(test.command, " ")
+			for i, arg := range args {
+				// Expanded after splitting, the path may contain spaces
+				args[i] = strings.ReplaceAll(arg, "$PWD", testDir)
+			}
 
 			got := cli.Run(args)
 

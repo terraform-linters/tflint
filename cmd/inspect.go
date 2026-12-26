@@ -34,20 +34,7 @@ func (cli *CLI) inspect(opts Options) int {
 			filterFiles = append(filterFiles, files...)
 		}
 
-		// Issue filenames are relative to the original working directory, so make filters relative to it too.
-		// --chdir may be an absolute path, so it cannot be used as the prefix as is.
-		wd, err := os.Getwd()
-		if err != nil {
-			return fmt.Errorf("Failed to determine current working directory; %w", err)
-		}
-		baseDir, err := filepath.Rel(cli.originalWorkingDir, wd)
-		if err != nil {
-			return fmt.Errorf("Failed to determine base dir; %w", err)
-		}
-		for i, file := range filterFiles {
-			filterFiles[i] = filepath.Join(baseDir, file)
-		}
-
+		var err error
 		issues, changes, err = cli.inspectModule(opts, ".", filterFiles)
 		return err
 	})
@@ -108,6 +95,10 @@ func (cli *CLI) inspectModule(opts Options, dir string, filterFiles []string) (t
 	cli.loader, err = terraform.NewLoader(afero.Afero{Fs: afero.NewOsFs()}, cli.originalWorkingDir)
 	if err != nil {
 		return issues, changes, fmt.Errorf("Failed to prepare loading; %w", err)
+	}
+	// Issue filenames are relative to the original working directory, so the filters must be too
+	for i, file := range filterFiles {
+		filterFiles[i] = filepath.Join(cli.loader.BaseDir(), file)
 	}
 	if opts.ActAsWorker && !cli.loader.IsConfigDir(dir) {
 		// Ignore non-module directories in worker mode
