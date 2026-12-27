@@ -18,12 +18,38 @@ func newLangServerFS() *langServerFS {
 	}
 }
 
+// normalizePath returns the canonical absolute form of a path so the same
+// document is always keyed identically, however it was reached. Symlinks are
+// resolved because one directory can have several spellings: on macOS, for
+// example, /var is a symlink to /private/var, so a document in a temporary
+// directory is reported under /var/folders/... by the editor and under
+// /private/var/folders/... by the process working directory.
 func normalizePath(path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Clean(abs), nil
+	abs = filepath.Clean(abs)
+
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		return resolved, nil
+	}
+
+	// The file may not exist yet (a new document, or one already deleted).
+	// Resolve the deepest ancestor that does exist and join the rest unchanged.
+	dir, name := filepath.Split(abs)
+	dir = filepath.Clean(dir)
+	for {
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(resolved, name), nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return abs, nil
+		}
+		name = filepath.Join(filepath.Base(dir), name)
+		dir = parent
+	}
 }
 
 type langServerFS struct {
