@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -136,4 +137,97 @@ func Test_textDocumentDidOpen_pathFunctions(t *testing.T) {
 			t.Fatalf("Diff: %s", cmp.Diff(expected, buf.String()))
 		}
 	})
+}
+
+func Test_textDocumentDidOpen_sameFileNameInAnotherModule(t *testing.T) {
+	withinTempDir(t, func(dir string) {
+		first := `resource "aws_instance" "foo" {
+    instance_type = "t1.2xlarge"
+}`
+		writeFiles(t, dir, map[string]string{
+			".tflint.hcl":       "plugin \"testing\" {\n  enabled = true\n}",
+			"first/main.tf":     first,
+			"second/main.tf":    `locals {}`,
+			"second/outputs.tf": `output "foo" {}`,
+		})
+		firstURI := pathToURI(dir + "/first/main.tf")
+
+		stdin, stdout, plugin := startServer(t, dir+"/.tflint.hcl")
+		defer plugin.Clean()
+
+		go func() {
+			fmt.Fprint(stdin, initializeRequest())
+			fmt.Fprint(stdin, didOpenRequest(firstURI, first, t))
+			fmt.Fprint(stdin, didOpenRequest(pathToURI(dir+"/second/outputs.tf"), `output "foo" {}`, t))
+			fmt.Fprint(stdin, shutdownRequest())
+			fmt.Fprint(stdin, exitRequest())
+		}()
+
+		buf := new(bytes.Buffer)
+		if _, err := buf.ReadFrom(stdout); err != nil {
+			t.Fatal(err)
+		}
+
+		expected := initializeResponse() + didOpenResponse(firstURI, t) + noDiagnosticsResponse(firstURI, t) + emptyResponse()
+		if !cmp.Equal(expected, buf.String()) {
+			t.Fatalf("Diff: %s", cmp.Diff(expected, buf.String()))
+		}
+	})
+}
+
+func Test_textDocumentDidOpen_unsavedCalledModule(t *testing.T) {
+	withinTempDir(t, func(dir string) {
+		app := callModule("../module")
+		writeFiles(t, dir, map[string]string{
+			".tflint.hcl":         "plugin \"testing\" {\n  enabled = true\n}",
+			"app/main.tf":         app,
+			"module/variables.tf": `variable "instance_type" {}`,
+		})
+		appURI := pathToURI(dir + "/app/main.tf")
+
+		stdin, stdout, plugin := startServer(t, dir+"/.tflint.hcl")
+		defer plugin.Clean()
+
+		go func() {
+			fmt.Fprint(stdin, initializeRequest())
+			// This file does not exist on disk yet
+			fmt.Fprint(stdin, didOpenRequest(pathToURI(dir+"/module/main.tf"), `resource "aws_instance" "foo" {
+  instance_type = var.instance_type
+}`, t))
+			fmt.Fprint(stdin, didOpenRequest(appURI, app, t))
+			fmt.Fprint(stdin, shutdownRequest())
+			fmt.Fprint(stdin, exitRequest())
+		}()
+
+		buf := new(bytes.Buffer)
+		if _, err := buf.ReadFrom(stdout); err != nil {
+			t.Fatal(err)
+		}
+
+		expected := initializeResponse() + didOpenResponse(appURI, t) + emptyResponse()
+		if !cmp.Equal(expected, buf.String()) {
+			t.Fatalf("Diff: %s", cmp.Diff(expected, buf.String()))
+		}
+	})
+}
+
+// callModule returns a module call with instance_type in the position expected by didOpenResponse.
+func callModule(source string) string {
+	return fmt.Sprintf(`module "foo" {
+    instance_type = "t1.2xlarge"
+    source        = "%s"
+}`, source)
+}
+
+func writeFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

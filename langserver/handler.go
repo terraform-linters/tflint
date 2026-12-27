@@ -92,7 +92,7 @@ func NewHandler(configPath string, cliConfig *tflint.Config) (_ jsonrpc2.Handler
 		configPath:        configPath,
 		cliConfig:         cliConfig,
 		config:            cfg,
-		fs:                afero.NewCopyOnWriteFs(afero.NewOsFs(), afero.NewMemMapFs()),
+		openFiles:         afero.NewMemMapFs(),
 		plugin:            rulsetPlugin,
 		clientSDKVersions: clientSDKVersions,
 		diagsPaths:        []string{},
@@ -103,7 +103,7 @@ type handler struct {
 	configPath        string
 	cliConfig         *tflint.Config
 	config            *tflint.Config
-	fs                afero.Fs
+	openFiles         afero.Fs // text of the files open in the client, by absolute path
 	rootDir           string
 	plugin            *plugin.Plugin
 	clientSDKVersions map[string]*version.Version
@@ -145,7 +145,7 @@ func (h *handler) handle(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc2
 	case "textDocument/didOpen":
 		return h.textDocumentDidOpen(ctx, conn, req)
 	case "textDocument/didClose":
-		return nil, nil
+		return h.textDocumentDidClose(ctx, conn, req)
 	case "textDocument/didChange":
 		return h.textDocumentDidChange(ctx, conn, req)
 	case "workspace/didChangeWatchedFiles":
@@ -172,7 +172,8 @@ func (h *handler) chdir(dir string) error {
 func (h *handler) inspect() (map[string][]lsp.Diagnostic, error) {
 	ret := map[string][]lsp.Diagnostic{}
 
-	loader, err := terraform.NewLoader(afero.Afero{Fs: h.fs}, h.rootDir)
+	fs := afero.NewCopyOnWriteFs(afero.NewOsFs(), &openFilesFs{Fs: h.openFiles, dir: h.rootDir})
+	loader, err := terraform.NewLoader(afero.Afero{Fs: fs}, h.rootDir)
 	if err != nil {
 		return ret, fmt.Errorf("Failed to prepare loading: %w", err)
 	}
@@ -251,6 +252,28 @@ func (h *handler) inspect() (map[string][]lsp.Diagnostic, error) {
 	}
 
 	return ret, nil
+}
+
+// openFilesFs resolves the relative paths read by the loader against dir,
+// because openFiles is keyed by absolute path. It is only used for reading.
+type openFilesFs struct {
+	afero.Fs
+	dir string
+}
+
+func (f *openFilesFs) abs(name string) string {
+	if filepath.IsAbs(name) {
+		return name
+	}
+	return filepath.Join(f.dir, name)
+}
+
+func (f *openFilesFs) Open(name string) (afero.File, error) {
+	return f.Fs.Open(f.abs(name))
+}
+
+func (f *openFilesFs) Stat(name string) (os.FileInfo, error) {
+	return f.Fs.Stat(f.abs(name))
 }
 
 // toLSPPosition counts UTF-16 code units as LSP expects, not the grapheme clusters HCL columns count.
