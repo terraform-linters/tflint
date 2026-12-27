@@ -167,7 +167,7 @@ func (l *Loader) LoadValuesFiles(dir string, files ...string) ([]InputValues, hc
 		return nil, diags
 	}
 	defaultVarsFile := filepath.Join(dir, defaultVarsFilename)
-	if _, err := os.Stat(defaultVarsFile); err == nil {
+	if _, err := l.parser.fs.Stat(defaultVarsFile); err == nil {
 		autoLoadFiles = append([]string{defaultVarsFile}, autoLoadFiles...)
 	}
 
