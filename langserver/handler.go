@@ -92,7 +92,7 @@ func NewHandler(configPath string, cliConfig *tflint.Config) (_ jsonrpc2.Handler
 		configPath:        configPath,
 		cliConfig:         cliConfig,
 		config:            cfg,
-		fs:                afero.NewCopyOnWriteFs(afero.NewOsFs(), afero.NewMemMapFs()),
+		fs:                newLangServerFS(),
 		plugin:            rulsetPlugin,
 		clientSDKVersions: clientSDKVersions,
 		diagsPaths:        []string{},
@@ -103,7 +103,7 @@ type handler struct {
 	configPath        string
 	cliConfig         *tflint.Config
 	config            *tflint.Config
-	fs                afero.Fs
+	fs                *langServerFS
 	rootDir           string
 	plugin            *plugin.Plugin
 	clientSDKVersions map[string]*version.Version

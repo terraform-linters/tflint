@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 
 	lsp "github.com/sourcegraph/go-lsp"
 	"github.com/sourcegraph/jsonrpc2"
-	"github.com/spf13/afero"
 )
 
 func (h *handler) textDocumentDidChange(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc2.Request) (result any, err error) {
@@ -34,13 +32,17 @@ func (h *handler) textDocumentDidChange(ctx context.Context, conn *jsonrpc2.Conn
 	if err != nil {
 		return nil, err
 	}
+	changedPath, err = normalizePath(changedPath)
+	if err != nil {
+		return nil, err
+	}
 
 	if err := h.chdir(filepath.Dir(changedPath)); err != nil {
 		return nil, err
 	}
 
 	for idx, contentChange := range params.ContentChanges {
-		if err := afero.WriteFile(h.fs, filepath.Base(changedPath), []byte(contentChange.Text), os.ModePerm); err != nil {
+		if err := h.fs.SetDocument(changedPath, []byte(contentChange.Text)); err != nil {
 			return nil, fmt.Errorf("Failed to synchronize contentChanges[%d].Text: %s", idx, err)
 		}
 	}

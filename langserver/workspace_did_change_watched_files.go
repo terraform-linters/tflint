@@ -23,7 +23,7 @@ func (h *handler) workspaceDidChangeWatchedFiles(ctx context.Context, conn *json
 	newConfig.Merge(h.cliConfig)
 	h.config = newConfig
 
-	h.fs = afero.NewCopyOnWriteFs(afero.NewOsFs(), afero.NewMemMapFs())
+	h.fs = newLangServerFS()
 
 	diagnostics, err := h.inspect()
 	if err != nil {
