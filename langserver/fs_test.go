@@ -10,7 +10,7 @@ func Test_normalizePath_resolves_symlinked_directories(t *testing.T) {
 	real := t.TempDir()
 	link := filepath.Join(t.TempDir(), "modules")
 	if err := os.Symlink(real, link); err != nil {
-		t.Skip("cannot create symlink: %v", err)
+		t.Skipf("cannot create symlink: %v", err)
 	}
 
 	appDir := filepath.Join(real, "app")
