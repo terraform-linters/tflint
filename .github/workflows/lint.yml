@@ -28,4 +28,4 @@ jobs:
     - name: Run linters
       uses: golangci/golangci-lint-action@v10.0.0
       with:
-        version: v2.11.3
+        version: v2.16.0

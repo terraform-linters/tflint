@@ -4,7 +4,11 @@
 package funcs
 
 import (
+	"compress/gzip"
+	"encoding/base64"
 	"fmt"
+	"io"
+	"strings"
 	"testing"
 
 	"github.com/zclconf/go-cty/cty"
@@ -141,7 +145,7 @@ func TestBase64Gzip(t *testing.T) {
 	}{
 		{
 			cty.StringVal("test"),
-			cty.StringVal("H4sIAAAAAAAA/ypJLS4BAAAA//8BAAD//wx+f9gEAAAA"),
+			cty.StringVal("test"),
 			false,
 		},
 	}
@@ -159,8 +163,18 @@ func TestBase64Gzip(t *testing.T) {
 				t.Fatalf("unexpected error: %s", err)
 			}
 
-			if !got.RawEquals(test.Want) {
-				t.Errorf("wrong result\ngot:  %#v\nwant: %#v", got, test.Want)
+			// The compressed bytes vary between Go versions, so compare what they decompress to
+			gz, err := gzip.NewReader(base64.NewDecoder(base64.StdEncoding, strings.NewReader(got.AsString())))
+			if err != nil {
+				t.Fatalf("invalid gzip data in %#v: %s", got, err)
+			}
+			raw, err := io.ReadAll(gz)
+			if err != nil {
+				t.Fatalf("failed to decompress %#v: %s", got, err)
+			}
+
+			if content := cty.StringVal(string(raw)); !content.RawEquals(test.Want) {
+				t.Errorf("wrong content\ngot:  %#v\nwant: %#v", content, test.Want)
 			}
 		})
 	}

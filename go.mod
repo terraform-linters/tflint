@@ -1,6 +1,6 @@
 module github.com/terraform-linters/tflint
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/agext/levenshtein v1.2.3
