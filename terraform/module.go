@@ -258,6 +258,8 @@ func overrideResourceBlock(primary, override *hclext.Block) {
 		return
 	}
 	overridesByType := override.Body.Blocks.ByType()
+	// If the original block has no lifecycle block to merge into, the one in the override block is added.
+	_, lifecycleExists := primary.Body.Blocks.ByType()["lifecycle"]
 
 	// Any nested blocks within an override block replace all blocks of the same type in the original block.
 	// Any block types that do not appear in the override block remain from the original block.
@@ -282,7 +284,7 @@ func overrideResourceBlock(primary, override *hclext.Block) {
 	})
 	primary.Body.Blocks = append(
 		primary.Body.Blocks,
-		filterBlocks(override.Body.Blocks, func(b *hclext.Block) bool { return b.Type != "lifecycle" })...,
+		filterBlocks(override.Body.Blocks, func(b *hclext.Block) bool { return b.Type != "lifecycle" || !lifecycleExists })...,
 	)
 }
 
