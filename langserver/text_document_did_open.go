@@ -39,7 +39,7 @@ func (h *handler) textDocumentDidOpen(ctx context.Context, conn *jsonrpc2.Conn, 
 		return nil, err
 	}
 
-	if err := afero.WriteFile(h.fs, filepath.Base(openedPath), []byte(params.TextDocument.Text), os.ModePerm); err != nil {
+	if err := afero.WriteFile(h.openFiles, openedPath, []byte(params.TextDocument.Text), os.ModePerm); err != nil {
 		return nil, fmt.Errorf("Failed to synchronize TextDocument.Text: %s", err)
 	}
 
