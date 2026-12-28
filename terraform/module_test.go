@@ -1765,6 +1765,80 @@ func Test_overrideBlocks(t *testing.T) {
 				},
 			},
 		},
+		{
+			Name:      "terraform and provider blocks only in overrides",
+			Primaries: hclext.Blocks{},
+			Overrides: hclext.Blocks{
+				{
+					Type: "terraform",
+					Body: &hclext.BodyContent{
+						Attributes: hclext.Attributes{"required_version": &hclext.Attribute{Name: "required_version"}},
+						Blocks: hclext.Blocks{
+							{Type: "required_providers", Body: &hclext.BodyContent{Attributes: hclext.Attributes{"aws": &hclext.Attribute{Name: "aws"}}}},
+							{Type: "backend", Labels: []string{"local"}, Body: &hclext.BodyContent{Attributes: hclext.Attributes{"path": &hclext.Attribute{Name: "path"}}}},
+						},
+					},
+				},
+				{
+					Type:   "provider",
+					Labels: []string{"aws"},
+					Body:   &hclext.BodyContent{Attributes: hclext.Attributes{"region": &hclext.Attribute{Name: "region"}}},
+				},
+			},
+			Want: hclext.Blocks{
+				{
+					Type: "terraform",
+					Body: &hclext.BodyContent{
+						Attributes: hclext.Attributes{"required_version": &hclext.Attribute{Name: "required_version"}},
+						Blocks: hclext.Blocks{
+							{Type: "required_providers", Body: &hclext.BodyContent{Attributes: hclext.Attributes{"aws": &hclext.Attribute{Name: "aws"}}}},
+							{Type: "backend", Labels: []string{"local"}, Body: &hclext.BodyContent{Attributes: hclext.Attributes{"path": &hclext.Attribute{Name: "path"}}}},
+						},
+					},
+				},
+				{
+					Type:   "provider",
+					Labels: []string{"aws"},
+					Body:   &hclext.BodyContent{Attributes: hclext.Attributes{"region": &hclext.Attribute{Name: "region"}}},
+				},
+			},
+		},
+		{
+			Name: "required_providers only in overrides",
+			Primaries: hclext.Blocks{
+				{
+					Type: "terraform",
+					Body: &hclext.BodyContent{Attributes: hclext.Attributes{"required_version": &hclext.Attribute{Name: "required_version"}}},
+				},
+			},
+			Overrides: hclext.Blocks{
+				{
+					Type: "terraform",
+					Body: &hclext.BodyContent{
+						Blocks: hclext.Blocks{
+							{Type: "required_providers", Body: &hclext.BodyContent{Attributes: hclext.Attributes{"aws": &hclext.Attribute{Name: "aws"}}}},
+						},
+					},
+				},
+			},
+			Want: hclext.Blocks{
+				{
+					Type: "terraform",
+					Body: &hclext.BodyContent{
+						Attributes: hclext.Attributes{"required_version": &hclext.Attribute{Name: "required_version"}},
+						Blocks:     hclext.Blocks{},
+					},
+				},
+				{
+					Type: "terraform",
+					Body: &hclext.BodyContent{
+						Blocks: hclext.Blocks{
+							{Type: "required_providers", Body: &hclext.BodyContent{Attributes: hclext.Attributes{"aws": &hclext.Attribute{Name: "aws"}}}},
+						},
+					},
+				},
+			},
+		},
 	}
 
 	for _, test := range tests {
