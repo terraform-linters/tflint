@@ -10,6 +10,10 @@ updates:
         patterns:
           - "golang.org/x/*"
         applies-to: version-updates
+    ignore:
+      # sigstore-go 1.4 requires Go 1.27. Remove this once Terraform releases with Go 1.27.
+      - dependency-name: "github.com/sigstore/sigstore-go"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     cooldown:
       default-days: 5
 
