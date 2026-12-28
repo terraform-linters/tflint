@@ -220,6 +220,14 @@ func overrideBlocks(primaries, overrides hclext.Blocks) hclext.Blocks {
 				newPrimaries = append(newPrimaries, remain)
 			}
 
+		case "provider":
+			if primaries, exists := overridesByAddr[addr]; exists {
+				overrideGenericBlock(primaries[0], override)
+			} else {
+				// An absent provider block implies an empty configuration, so it can be overridden.
+				newPrimaries = append(newPrimaries, override)
+			}
+
 		default:
 			if primaries, exists := overridesByAddr[addr]; exists {
 				// The general rule, duplicated blocks are not allowed.
@@ -328,6 +336,11 @@ func overrideLocalBlocks(primaries hclext.Blocks, override *hclext.Block) *hclex
 // it is returned to the caller with only those elements remaining.
 // This operation modifies the given override directly.
 func overrideTerraformBlocks(primaries hclext.Blocks, override *hclext.Block) *hclext.Block {
+	// All settings can be declared only in an override file.
+	if len(primaries) == 0 {
+		return override
+	}
+
 	// When there are multiple required_providers blocks,
 	// it is not obvious into which one the remaining require providers ​​should be merged.
 	appendRemains := false
@@ -350,6 +363,11 @@ func overrideTerraformBlocks(primaries hclext.Blocks, override *hclext.Block) *h
 			appendRemains = true
 			break
 		}
+	}
+
+	// There is no required_providers block to merge into
+	if !requiredProviderSeen {
+		appendRemains = true
 	}
 
 	// Tracks required providers ​​that were not used to override.
