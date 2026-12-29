@@ -52,6 +52,11 @@ func (m *Module) build() hcl.Diagnostics {
 		return diags
 	}
 
+	m.Resources = map[string]map[string]*Resource{}
+	m.Variables = map[string]*Variable{}
+	m.Locals = map[string]*Local{}
+	m.ModuleCalls = map[string]*ModuleCall{}
+
 	for _, block := range body.Blocks {
 		switch block.Type {
 		case "resource":
