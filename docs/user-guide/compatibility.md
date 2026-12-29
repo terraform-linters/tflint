@@ -8,7 +8,7 @@ The latest supported version is Terraform v1.17.
 
 ## Input Variables
 
-Like Terraform, TFLint supports the `--var`,` --var-file` options, environment variables (`TF_VAR_*`), and automatically loading variable definitions (`terraform.tfvars` and `*.auto.tfvars`) files. See [Input Variables](https://developer.hashicorp.com/terraform/language/values/variables).
+Like Terraform, TFLint supports the `--var`,` --var-file` options, environment variables (`TF_VAR_*`), and automatically loading variable definitions (`terraform.tfvars`, `terraform.tfvars.json`, `*.auto.tfvars`, and `*.auto.tfvars.json`) files. See [Input Variables](https://developer.hashicorp.com/terraform/language/values/variables).
 
 Input variables are evaluated just like in Terraform:
 
