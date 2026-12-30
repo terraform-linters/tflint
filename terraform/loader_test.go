@@ -636,6 +636,43 @@ func TestLoadValuesFiles_withVirtualFs(t *testing.T) {
 	}
 }
 
+func TestLoadValuesFiles_defaultJSONFile(t *testing.T) {
+	fs := afero.Afero{Fs: afero.NewMemMapFs()}
+	files := map[string]string{
+		"a.auto.tfvars":         `v = "a.auto.tfvars"`,
+		"terraform.tfvars":      `v = "terraform.tfvars"`,
+		"terraform.tfvars.json": `{"v": "terraform.tfvars.json"}`,
+	}
+	for name, content := range files {
+		if err := fs.WriteFile(name, []byte(content), os.ModePerm); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	originalWd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	loader, err := NewLoader(fs, originalWd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ret, diags := loader.LoadValuesFiles(".")
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+
+	// In order of increasing precedence, as in Terraform
+	got := []string{}
+	for _, values := range ret {
+		got = append(got, values["v"].Value.AsString())
+	}
+	want := []string{"terraform.tfvars", "terraform.tfvars.json", "a.auto.tfvars"}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatal(diff)
+	}
+}
+
 func TestLoadValuesFiles_invalidValuesFile(t *testing.T) {
 	withinFixtureDir(t, "invalid_values_files", func(dir string) {
 		loader, err := NewLoader(afero.Afero{Fs: afero.NewOsFs()}, dir)

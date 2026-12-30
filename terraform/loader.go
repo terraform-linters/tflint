@@ -150,7 +150,8 @@ func (l *Loader) moduleWalkerFunc(walkLocal, walkRemote bool) ModuleWalkerFunc {
 	}
 }
 
-var defaultVarsFilename = "terraform.tfvars"
+// Listed in order of increasing precedence.
+var defaultVarsFilenames = []string{"terraform.tfvars", "terraform.tfvars.json"}
 
 // LoadValuesFiles reads Terraform's autoloaded values files in the given directory
 // and returns terraform.InputValues in order of priority.
@@ -166,12 +167,15 @@ func (l *Loader) LoadValuesFiles(dir string, files ...string) ([]InputValues, hc
 	if listDiags.HasErrors() {
 		return nil, diags
 	}
-	defaultVarsFile := filepath.Join(dir, defaultVarsFilename)
-	if _, err := l.parser.fs.Stat(defaultVarsFile); err == nil {
-		autoLoadFiles = append([]string{defaultVarsFile}, autoLoadFiles...)
+	defaultVarsFiles := []string{}
+	for _, name := range defaultVarsFilenames {
+		file := filepath.Join(dir, name)
+		if _, err := l.parser.fs.Stat(file); err == nil {
+			defaultVarsFiles = append(defaultVarsFiles, file)
+		}
 	}
 
-	for _, file := range autoLoadFiles {
+	for _, file := range append(defaultVarsFiles, autoLoadFiles...) {
 		vals, loadDiags := l.loadValuesFile(file)
 		diags = diags.Extend(loadDiags)
 		if !loadDiags.HasErrors() {

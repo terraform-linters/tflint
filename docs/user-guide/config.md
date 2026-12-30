@@ -194,7 +194,7 @@ $ tflint --ignore-module terraform-aws-modules/vpc/aws --ignore-module terraform
 
 CLI flag: `--var-file`
 
-Set Terraform variables from `tfvars` files. If `terraform.tfvars` or any `*.auto.tfvars` files are present, they will be automatically loaded.
+Set Terraform variables from `tfvars` files. If `terraform.tfvars`, `terraform.tfvars.json`, or any `*.auto.tfvars` or `*.auto.tfvars.json` files are present, they will be automatically loaded.
 
 ```hcl
 config {
