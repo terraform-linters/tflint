@@ -175,3 +175,55 @@ plugin "testing" {
 		}
 	})
 }
+
+func Test_workspaceDidChangeWatchedFiles_unsavedFile(t *testing.T) {
+	withinTempDir(t, func(dir string) {
+		writeFiles(t, dir, map[string]string{
+			".tflint.hcl": "plugin \"testing\" {\n  enabled = true\n}",
+			"main.tf":     `locals {}`,
+			"other.tf":    `locals {}`,
+		})
+		uri := pathToURI(dir + "/main.tf")
+
+		stdin, stdout, plugin := startServer(t, dir+"/.tflint.hcl")
+		defer plugin.Clean()
+
+		req, err := json.Marshal(jsonrpcMessage{
+			Method: "workspace/didChangeWatchedFiles",
+			Params: lsp.DidChangeWatchedFilesParams{
+				Changes: []lsp.FileEvent{
+					{
+						URI:  pathToURI(dir + "/other.tf"),
+						Type: int(lsp.Changed),
+					},
+				},
+			},
+			JSONRPC: "2.0",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		go func() {
+			fmt.Fprint(stdin, initializeRequest())
+			fmt.Fprint(stdin, didOpenRequest(uri, `locals {}`, t))
+			// Changed without saving
+			fmt.Fprint(stdin, didChangeRequest(uri, `resource "aws_instance" "foo" {
+    instance_type = "t1.2xlarge"
+}`, t))
+			fmt.Fprint(stdin, toJSONRPC2(string(req)))
+			fmt.Fprint(stdin, shutdownRequest())
+			fmt.Fprint(stdin, exitRequest())
+		}()
+
+		buf := new(bytes.Buffer)
+		if _, err := buf.ReadFrom(stdout); err != nil {
+			t.Fatal(err)
+		}
+
+		expected := initializeResponse() + didOpenResponse(uri, t) + didOpenResponse(uri, t) + emptyResponse()
+		if !cmp.Equal(expected, buf.String()) {
+			t.Fatalf("Diff: %s", cmp.Diff(expected, buf.String()))
+		}
+	})
+}

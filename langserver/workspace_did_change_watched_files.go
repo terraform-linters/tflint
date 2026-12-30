@@ -23,8 +23,6 @@ func (h *handler) workspaceDidChangeWatchedFiles(ctx context.Context, conn *json
 	newConfig.Merge(h.cliConfig)
 	h.config = newConfig
 
-	h.openFiles = afero.NewMemMapFs()
-
 	diagnostics, err := h.inspect()
 	if err != nil {
 		return nil, err
