@@ -1766,6 +1766,39 @@ func Test_overrideBlocks(t *testing.T) {
 			},
 		},
 		{
+			Name: "lifecycle only in overrides",
+			Primaries: hclext.Blocks{
+				{
+					Type:   "resource",
+					Labels: []string{"foo", "bar"},
+					Body:   &hclext.BodyContent{Attributes: hclext.Attributes{"foo": &hclext.Attribute{Name: "foo"}}},
+				},
+			},
+			Overrides: hclext.Blocks{
+				{
+					Type:   "resource",
+					Labels: []string{"foo", "bar"},
+					Body: &hclext.BodyContent{
+						Blocks: hclext.Blocks{
+							{Type: "lifecycle", Body: &hclext.BodyContent{Attributes: hclext.Attributes{"prevent_destroy": &hclext.Attribute{Name: "prevent_destroy"}}}},
+						},
+					},
+				},
+			},
+			Want: hclext.Blocks{
+				{
+					Type:   "resource",
+					Labels: []string{"foo", "bar"},
+					Body: &hclext.BodyContent{
+						Attributes: hclext.Attributes{"foo": &hclext.Attribute{Name: "foo"}},
+						Blocks: hclext.Blocks{
+							{Type: "lifecycle", Body: &hclext.BodyContent{Attributes: hclext.Attributes{"prevent_destroy": &hclext.Attribute{Name: "prevent_destroy"}}}},
+						},
+					},
+				},
+			},
+		},
+		{
 			Name:      "terraform and provider blocks only in overrides",
 			Primaries: hclext.Blocks{},
 			Overrides: hclext.Blocks{
