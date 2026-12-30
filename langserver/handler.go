@@ -220,34 +220,37 @@ func (h *handler) inspect() (map[string][]lsp.Diagnostic, error) {
 	}
 	h.diagsPaths = []string{}
 
-	files := loader.Files()
+	issues := tflint.Issues{}
 	for _, runner := range runners {
-		for _, issue := range runner.LookupIssues() {
-			path := filepath.Join(h.rootDir, issue.Range.Filename)
-			h.diagsPaths = append(h.diagsPaths, path)
+		issues = append(issues, runner.LookupIssues()...)
+	}
 
-			// Issues reported through module calls carry no source, so read it from the loader.
-			src := issue.Source
-			if src == nil {
-				if file, exists := files[issue.Range.Filename]; exists {
-					src = file.Bytes
-				}
-			}
+	files := loader.Files()
+	for _, issue := range issues.Unique() {
+		path := filepath.Join(h.rootDir, issue.Range.Filename)
+		h.diagsPaths = append(h.diagsPaths, path)
 
-			diag := lsp.Diagnostic{
-				Message:  issue.Message,
-				Severity: toLSPSeverity(issue.Rule.Severity()),
-				Range: lsp.Range{
-					Start: toLSPPosition(src, issue.Range.Start),
-					End:   toLSPPosition(src, issue.Range.End),
-				},
+		// Issues reported through module calls carry no source, so read it from the loader.
+		src := issue.Source
+		if src == nil {
+			if file, exists := files[issue.Range.Filename]; exists {
+				src = file.Bytes
 			}
+		}
 
-			if ret[path] == nil {
-				ret[path] = []lsp.Diagnostic{diag}
-			} else {
-				ret[path] = append(ret[path], diag)
-			}
+		diag := lsp.Diagnostic{
+			Message:  issue.Message,
+			Severity: toLSPSeverity(issue.Rule.Severity()),
+			Range: lsp.Range{
+				Start: toLSPPosition(src, issue.Range.Start),
+				End:   toLSPPosition(src, issue.Range.End),
+			},
+		}
+
+		if ret[path] == nil {
+			ret[path] = []lsp.Diagnostic{diag}
+		} else {
+			ret[path] = append(ret[path], diag)
 		}
 	}
 

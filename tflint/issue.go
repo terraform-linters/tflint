@@ -82,6 +82,37 @@ func (issues Issues) Sort() Issues {
 	return issues
 }
 
+// Unique returns the issues without repeated ones, keeping the first of each.
+// Rules are checked against every instance of a resource, module, or dynamic block,
+// so an issue that does not depend on the instance is emitted once per instance.
+func (issues Issues) Unique() Issues {
+	type key struct {
+		rule    string
+		message string
+		rng     hcl.Range
+		fixable bool
+		callers string
+	}
+
+	ret := Issues{}
+	seen := map[key]bool{}
+	for _, issue := range issues {
+		k := key{
+			rule:    issue.Rule.Name(),
+			message: issue.Message,
+			rng:     issue.Range,
+			fixable: issue.Fixable,
+			callers: fmt.Sprint(issue.Callers),
+		}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		ret = append(ret, issue)
+	}
+	return ret
+}
+
 type issue struct {
 	Rule    *rule       `json:"rule"`
 	Message string      `json:"message"`

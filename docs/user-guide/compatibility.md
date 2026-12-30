@@ -87,6 +87,8 @@ resource "aws_instance" "foo" {
 }
 ```
 
+Each instance is checked, but an issue that is the same for several instances is reported once.
+
 Note that this behavior may differ depending on a rule. Rules like `terraform_deprecated_syntax` will check resources regardless of the meta-argument values.
 
 If the meta-arguments are unknown, the resource/module is ignored:

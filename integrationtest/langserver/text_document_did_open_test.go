@@ -175,6 +175,46 @@ func Test_textDocumentDidOpen_sameFileNameInAnotherModule(t *testing.T) {
 	})
 }
 
+func Test_textDocumentDidOpen_expandedModule(t *testing.T) {
+	withinTempDir(t, func(dir string) {
+		// Same position as in didOpenResponse
+		app := `module "foo" {
+    instance_type = "t1.2xlarge"
+    source        = "../module"
+    count         = 2
+}`
+		writeFiles(t, dir, map[string]string{
+			".tflint.hcl": "plugin \"testing\" {\n  enabled = true\n}",
+			"app/main.tf": app,
+			"module/main.tf": `variable "instance_type" {}
+resource "aws_instance" "foo" {
+  instance_type = var.instance_type
+}`,
+		})
+		appURI := pathToURI(dir + "/app/main.tf")
+
+		stdin, stdout, plugin := startServer(t, dir+"/.tflint.hcl")
+		defer plugin.Clean()
+
+		go func() {
+			fmt.Fprint(stdin, initializeRequest())
+			fmt.Fprint(stdin, didOpenRequest(appURI, app, t))
+			fmt.Fprint(stdin, shutdownRequest())
+			fmt.Fprint(stdin, exitRequest())
+		}()
+
+		buf := new(bytes.Buffer)
+		if _, err := buf.ReadFrom(stdout); err != nil {
+			t.Fatal(err)
+		}
+
+		expected := initializeResponse() + didOpenResponse(appURI, t) + emptyResponse()
+		if !cmp.Equal(expected, buf.String()) {
+			t.Fatalf("Diff: %s", cmp.Diff(expected, buf.String()))
+		}
+	})
+}
+
 func Test_textDocumentDidOpen_unsavedCalledModule(t *testing.T) {
 	withinTempDir(t, func(dir string) {
 		app := callModule("../module")
