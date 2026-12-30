@@ -986,6 +986,39 @@ func TestApplyChanges_resolvesVariablesAgain(t *testing.T) {
 	}
 }
 
+func TestApplyChanges_removesDeletedDeclarations(t *testing.T) {
+	runner := TestRunner(t, map[string]string{
+		"main.tf": `
+locals {
+  foo = "before"
+}
+variable "foo" {
+  default = "1"
+}
+`,
+	})
+	if got, want := evaluate(t, runner, "local.foo"), cty.StringVal("before"); !got.RawEquals(want) {
+		t.Fatalf("local.foo = %#v, want %#v", got, want)
+	}
+	if got, want := evaluate(t, runner, "var.foo"), cty.StringVal("1"); !got.RawEquals(want) {
+		t.Fatalf("var.foo = %#v, want %#v", got, want)
+	}
+
+	if diags := runner.ApplyChanges(map[string][]byte{"main.tf": []byte("")}); diags.HasErrors() {
+		t.Fatal(diags)
+	}
+
+	for _, src := range []string{"local.foo", "var.foo"} {
+		expr, diags := hclsyntax.ParseExpression([]byte(src), "expr.tf", hcl.InitialPos)
+		if diags.HasErrors() {
+			t.Fatal(diags)
+		}
+		if _, diags := runner.Ctx.EvaluateExpr(expr, cty.DynamicPseudoType); !diags.HasErrors() {
+			t.Fatalf("expected error evaluating removed declaration %s", src)
+		}
+	}
+}
+
 func Test_listVarRefs(t *testing.T) {
 	cases := []struct {
 		Name     string

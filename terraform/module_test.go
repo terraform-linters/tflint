@@ -162,6 +162,102 @@ variable "bar" { default = "baz" }
 				},
 			},
 		},
+		{
+			name: "removed blocks",
+			module: &Module{
+				SourceDir: ".",
+				Resources: map[string]map[string]*Resource{
+					"aws_instance":  {"foo": {Type: "aws_instance", Name: "foo"}, "bar": {Type: "aws_instance", Name: "bar"}},
+					"aws_s3_bucket": {"old": {Type: "aws_s3_bucket", Name: "old"}},
+				},
+				Variables: map[string]*Variable{
+					"foo": {Name: "foo"},
+					"bar": {Name: "bar"},
+				},
+				Locals: map[string]*Local{
+					"foo": {Name: "foo"},
+					"bar": {Name: "bar"},
+				},
+				ModuleCalls: map[string]*ModuleCall{
+					"foo": {Name: "foo"},
+					"bar": {Name: "bar"},
+				},
+				primaries: map[string]*hcl.File{
+					"main.tf": {Bytes: []byte(`variable "foo" {}`), Body: hcl.EmptyBody()},
+				},
+				primaryFilenames: []string{"main.tf"},
+				Sources: map[string][]byte{
+					"main.tf": []byte(`variable "foo" {}`),
+				},
+				Files: map[string]*hcl.File{
+					"main.tf": {Bytes: []byte(`variable "foo" {}`), Body: hcl.EmptyBody()},
+				},
+			},
+			sources: map[string][]byte{
+				"main.tf": []byte(`
+resource "aws_instance" "bar" {}
+variable "bar" {}
+locals {
+  bar = 2
+}
+module "bar" {
+  source = "./bar"
+}
+`),
+			},
+			want: &Module{
+				SourceDir: ".",
+				Resources: map[string]map[string]*Resource{
+					"aws_instance": {"bar": {Type: "aws_instance", Name: "bar"}},
+				},
+				Variables:   map[string]*Variable{"bar": {Name: "bar"}},
+				Locals:      map[string]*Local{"bar": {Name: "bar"}},
+				ModuleCalls: map[string]*ModuleCall{"bar": {Name: "bar"}},
+				primaries: map[string]*hcl.File{
+					"main.tf": {
+						Bytes: []byte(`
+resource "aws_instance" "bar" {}
+variable "bar" {}
+locals {
+  bar = 2
+}
+module "bar" {
+  source = "./bar"
+}
+`),
+						Body: hcl.EmptyBody(),
+					},
+				},
+				primaryFilenames: []string{"main.tf"},
+				Sources: map[string][]byte{
+					"main.tf": []byte(`
+resource "aws_instance" "bar" {}
+variable "bar" {}
+locals {
+  bar = 2
+}
+module "bar" {
+  source = "./bar"
+}
+`),
+				},
+				Files: map[string]*hcl.File{
+					"main.tf": {
+						Bytes: []byte(`
+resource "aws_instance" "bar" {}
+variable "bar" {}
+locals {
+  bar = 2
+}
+module "bar" {
+  source = "./bar"
+}
+`),
+						Body: hcl.EmptyBody(),
+					},
+				},
+			},
+		},
 	}
 
 	for _, test := range tests {
@@ -187,8 +283,42 @@ variable "bar" { default = "baz" }
 			if diff := cmp.Diff(test.want.overrides, test.module.overrides, opt); diff != "" {
 				t.Errorf("overrides mismatch:\n%s", diff)
 			}
+			if len(test.want.Resources) != len(test.module.Resources) {
+				t.Errorf("resource types count mismatch: want %d, got %d", len(test.want.Resources), len(test.module.Resources))
+			}
+			for rType, wantResources := range test.want.Resources {
+				if len(wantResources) != len(test.module.Resources[rType]) {
+					t.Errorf("resources count mismatch for %q: want %d, got %d", rType, len(wantResources), len(test.module.Resources[rType]))
+				}
+				for name := range wantResources {
+					if _, exists := test.module.Resources[rType][name]; !exists {
+						t.Errorf("expected resource %s.%s to exist", rType, name)
+					}
+				}
+			}
 			if len(test.want.Variables) != len(test.module.Variables) {
 				t.Errorf("variables count mismatch: want %d, got %d", len(test.want.Variables), len(test.module.Variables))
+			}
+			for name := range test.want.Variables {
+				if _, exists := test.module.Variables[name]; !exists {
+					t.Errorf("expected variable %q to exist", name)
+				}
+			}
+			if len(test.want.Locals) != len(test.module.Locals) {
+				t.Errorf("locals count mismatch: want %d, got %d", len(test.want.Locals), len(test.module.Locals))
+			}
+			for name := range test.want.Locals {
+				if _, exists := test.module.Locals[name]; !exists {
+					t.Errorf("expected local %q to exist", name)
+				}
+			}
+			if len(test.want.ModuleCalls) != len(test.module.ModuleCalls) {
+				t.Errorf("module calls count mismatch: want %d, got %d", len(test.want.ModuleCalls), len(test.module.ModuleCalls))
+			}
+			for name := range test.want.ModuleCalls {
+				if _, exists := test.module.ModuleCalls[name]; !exists {
+					t.Errorf("expected module call %q to exist", name)
+				}
 			}
 		})
 	}
