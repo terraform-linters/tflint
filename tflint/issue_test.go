@@ -228,6 +228,36 @@ func Test_Sort(t *testing.T) {
 	}
 }
 
+func TestUnique(t *testing.T) {
+	rng := func(filename string, line int) hcl.Range {
+		return hcl.Range{
+			Filename: filename,
+			Start:    hcl.Pos{Line: line, Column: 1},
+			End:      hcl.Pos{Line: line, Column: 2},
+		}
+	}
+
+	issues := Issues{
+		{Rule: &testRule{}, Message: "test", Range: rng("main.tf", 1)},
+		{Rule: &testRule{}, Message: "test", Range: rng("main.tf", 1)},
+		{Rule: &testRule{}, Message: "another message", Range: rng("main.tf", 1)},
+		{Rule: &testRule{}, Message: "test", Range: rng("main.tf", 2)},
+		{Rule: &testRule{}, Message: "test", Range: rng("main.tf", 1), Fixable: true},
+		{Rule: &testRule{}, Message: "test", Range: rng("main.tf", 1), Callers: []hcl.Range{rng("main.tf", 1), rng("a/main.tf", 1)}},
+		{Rule: &testRule{}, Message: "test", Range: rng("main.tf", 1), Callers: []hcl.Range{rng("main.tf", 1), rng("b/main.tf", 1)}},
+		{Rule: &testRule{}, Message: "test", Range: rng("main.tf", 1), Callers: []hcl.Range{rng("main.tf", 1), rng("a/main.tf", 1)}},
+		{Rule: &rule{RawName: "another_rule"}, Message: "test", Range: rng("main.tf", 1)},
+		{Rule: &testRule{}, Message: "test", Range: rng("main.tf", 1)},
+	}
+
+	expected := Issues{issues[0], issues[2], issues[3], issues[4], issues[5], issues[6], issues[8]}
+
+	got := issues.Unique()
+	if diff := cmp.Diff(expected, got); diff != "" {
+		t.Fatal(diff)
+	}
+}
+
 func TestMarshalJSON(t *testing.T) {
 	tests := []struct {
 		name   string

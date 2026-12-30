@@ -171,12 +171,13 @@ By setting TFLINT_LOG=trace, you can confirm the changes made by the autofix and
 			close(ch)
 		}
 
+		issuesInAttempt := tflint.Issues{}
 		changesInAttempt := map[string][]byte{}
 		for _, runner := range append(moduleRunners, rootRunner) {
 			for _, issue := range runner.LookupIssues(filterFiles...) {
 				// On the second attempt, only fixable issues are appended to avoid duplicates.
 				if loop == 1 || issue.Fixable {
-					issues = append(issues, issue)
+					issuesInAttempt = append(issuesInAttempt, issue)
 				}
 			}
 			runner.Issues = tflint.Issues{}
@@ -187,6 +188,8 @@ By setting TFLINT_LOG=trace, you can confirm the changes made by the autofix and
 			}
 			runner.ClearChanges()
 		}
+		// Each instance of a module has its own runner, so repeated issues are removed across runners.
+		issues = append(issues, issuesInAttempt.Unique()...)
 
 		if !opts.Fix || len(changesInAttempt) == 0 {
 			break
