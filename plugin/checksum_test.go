@@ -115,3 +115,22 @@ func Test_Checksummer_Verify(t *testing.T) {
 		})
 	}
 }
+
+func Test_Checksummer_sha256sumVariants(t *testing.T) {
+	// sha256sum output as produced on Windows (binary mode marker and CRLF),
+	// with a leading ./ on one entry, a UTF-8 BOM, and blank lines.
+	checksums := "\ufefff6f24a11d7cbbbc6d9440aca2eba0f6498755ca90adea14c5e233bf4c04bd928 *text.txt\r\n" +
+		"\r\n" +
+		"f6f24a11d7cbbbc6d9440aca2eba0f6498755ca90adea14c5e233bf4c04bd928  ./other.txt\n" +
+		"\n"
+	checksummer, err := NewChecksummer(strings.NewReader(checksums))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checksummer.Verify("text.txt", strings.NewReader("foo bar baz\n")); err != nil {
+		t.Errorf("binary-mode entry: %v", err)
+	}
+	if err := checksummer.Verify("other.txt", strings.NewReader("foo bar baz\n")); err != nil {
+		t.Errorf("./ entry: %v", err)
+	}
+}

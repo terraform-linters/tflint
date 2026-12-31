@@ -29,13 +29,21 @@ func NewChecksummer(f io.Reader) (*Checksummer, error) {
 	checksummer := &Checksummer{checksums: map[string][]byte{}}
 	for scanner.Scan() {
 		line++
-		fields := strings.Fields(scanner.Text())
+		// Tolerate the variants sha256sum produces or a hand-edited file
+		// may contain: a UTF-8 BOM, blank lines, CRLF line endings (handled
+		// by Fields), the "*" binary-mode marker, and a leading "./".
+		text := strings.TrimPrefix(scanner.Text(), "\ufeff")
+		fields := strings.Fields(text)
+		if len(fields) == 0 {
+			continue
+		}
 		// checksums file should have "hash" and "filename" fields
 		if len(fields) != 2 {
 			return nil, fmt.Errorf("record on line %d: wrong number of fields: expected=2, actual=%d", line, len(fields))
 		}
 		hash := fields[0]
-		filename := fields[1]
+		filename := strings.TrimPrefix(fields[1], "*")
+		filename = strings.TrimPrefix(filename, "./")
 
 		checksum, err := hex.DecodeString(hash)
 		if err != nil {
