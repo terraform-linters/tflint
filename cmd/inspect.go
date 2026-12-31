@@ -23,6 +23,8 @@ func (cli *CLI) inspect(opts Options) int {
 	err := cli.withinChangedDir(opts.Chdir, func() error {
 		filterFiles := []string{}
 		for _, pattern := range opts.Filter {
+			// Before the expansion because the name of the working directory can contain glob characters
+			pattern = trimWorkingDir(pattern)
 			files, err := filepath.Glob(pattern)
 			if err != nil {
 				return fmt.Errorf("Failed to parse --filter options; %w", err)
@@ -99,7 +101,7 @@ func (cli *CLI) inspectModule(opts Options, dir string, filterFiles []string) (t
 	}
 	// Issue filenames are relative to the original working directory, so the filters must be too
 	for i, file := range filterFiles {
-		filterFiles[i] = filepath.Join(cli.loader.BaseDir(), file)
+		filterFiles[i] = filepath.Join(cli.loader.BaseDir(), trimWorkingDir(file))
 	}
 	if opts.ActAsWorker && !cli.loader.IsConfigDir(dir) {
 		// Ignore non-module directories in worker mode
@@ -200,6 +202,24 @@ By setting TFLINT_LOG=trace, you can confirm the changes made by the autofix and
 	maps.Copy(cli.sources, cli.loader.Sources())
 
 	return issues, changes, nil
+}
+
+// trimWorkingDir returns the file name if the path is an absolute path to a file in the current directory.
+// Other paths are returned as is. The directories are compared by identity because either can be a symlink.
+func trimWorkingDir(path string) string {
+	if !filepath.IsAbs(path) {
+		return path
+	}
+
+	wd, err := os.Stat(".")
+	if err != nil {
+		return path
+	}
+	dir, err := os.Stat(filepath.Dir(path))
+	if err != nil || !os.SameFile(wd, dir) {
+		return path
+	}
+	return filepath.Base(path)
 }
 
 func launchPlugins(config *tflint.Config, fix bool) (*plugin.Plugin, error) {

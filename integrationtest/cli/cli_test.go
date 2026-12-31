@@ -424,6 +424,47 @@ func TestIntegration(t *testing.T) {
 			stdout:  fmt.Sprintf("%s (aws_instance_example_type)", color.New(color.Bold).Sprint("instance type is m5.2xlarge")),
 		},
 		{
+			name:    "absolute --filter",
+			command: "./tflint --filter=$PWD/main.tf",
+			dir:     "issues_found",
+			status:  cmd.ExitCodeIssuesFound,
+			stdout:  fmt.Sprintf("%s (aws_instance_example_type)", color.New(color.Bold).Sprint("instance type is t2.micro")),
+		},
+		{
+			name:    "absolute --filter with glob",
+			command: "./tflint --filter=$PWD/*.tf",
+			dir:     "issues_found",
+			status:  cmd.ExitCodeIssuesFound,
+			stdout:  fmt.Sprintf("%s (aws_instance_example_type)", color.New(color.Bold).Sprint("instance type is t2.micro")),
+		},
+		{
+			name:    "absolute --filter with glob in a directory with glob characters",
+			command: "./tflint --filter=$PWD/*.tf",
+			dir:     "glob_characters[1]",
+			status:  cmd.ExitCodeIssuesFound,
+			stdout:  fmt.Sprintf("%s (aws_instance_example_type)", color.New(color.Bold).Sprint("instance type is t2.micro")),
+		},
+		{
+			name:    "--chdir and absolute --filter",
+			command: "./tflint --chdir=subdir --filter=$PWD/subdir/main.tf",
+			dir:     "chdir",
+			status:  cmd.ExitCodeIssuesFound,
+			stdout:  fmt.Sprintf("%s (aws_instance_example_type)", color.New(color.Bold).Sprint("instance type is m5.2xlarge")),
+		},
+		{
+			name:    "--chdir and absolute --filter with glob in the directory part",
+			command: "./tflint --chdir=subdir --filter=$PWD/*/main.tf",
+			dir:     "chdir",
+			status:  cmd.ExitCodeIssuesFound,
+			stdout:  fmt.Sprintf("%s (aws_instance_example_type)", color.New(color.Bold).Sprint("instance type is m5.2xlarge")),
+		},
+		{
+			name:    "--chdir and absolute --filter outside of the directory",
+			command: "./tflint --chdir=subdir --filter=$PWD/main.tf",
+			dir:     "chdir",
+			status:  cmd.ExitCodeOK,
+		},
+		{
 			name:    "--chdir and format config",
 			command: "./tflint --chdir=subdir", // Apply config in subdir
 			dir:     "chdir_format",
