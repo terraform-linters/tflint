@@ -115,3 +115,13 @@ func Test_Checksummer_Verify(t *testing.T) {
 		})
 	}
 }
+
+func Test_Checksummer_Verify_binaryMode(t *testing.T) {
+	checksummer, err := NewChecksummer(strings.NewReader("f6f24a11d7cbbbc6d9440aca2eba0f6498755ca90adea14c5e233bf4c04bd928 *text.txt\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checksummer.Verify("text.txt", strings.NewReader("foo bar baz\n")); err != nil {
+		t.Fatal(err)
+	}
+}

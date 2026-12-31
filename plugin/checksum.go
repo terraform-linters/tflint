@@ -35,7 +35,8 @@ func NewChecksummer(f io.Reader) (*Checksummer, error) {
 			return nil, fmt.Errorf("record on line %d: wrong number of fields: expected=2, actual=%d", line, len(fields))
 		}
 		hash := fields[0]
-		filename := fields[1]
+		// sha256sum marks files read in binary mode with a leading "*"
+		filename := strings.TrimPrefix(fields[1], "*")
 
 		checksum, err := hex.DecodeString(hash)
 		if err != nil {
