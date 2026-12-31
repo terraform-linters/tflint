@@ -33,7 +33,7 @@ func (h *handler) textDocumentDidClose(_ context.Context, _ *jsonrpc2.Conn, req 
 		return nil, err
 	}
 
-	// The file on disk is used from now on. The text may already be gone after workspace/didChangeWatchedFiles.
+	// The file on disk is used from now on. There is no text to remove if didOpen failed.
 	if err := h.openFiles.Remove(closedPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("Failed to close %s: %s", closedPath, err)
 	}
