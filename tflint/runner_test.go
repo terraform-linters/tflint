@@ -1,6 +1,7 @@
 package tflint
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -187,6 +188,11 @@ func Test_NewModuleRunners_modVars(t *testing.T) {
 			t.Fatalf(`Expected child config path name is "module.module1", but got "%s"`, child.TFConfig.Path.String())
 		}
 
+		source, err := os.ReadFile("main.tf")
+		if err != nil {
+			t.Fatal(err)
+		}
+
 		expected := map[string]*moduleVariable{
 			"foo": {
 				Root: true,
@@ -195,6 +201,7 @@ func Test_NewModuleRunners_modVars(t *testing.T) {
 					Start:    hcl.Pos{Line: 4, Column: 9},
 					End:      hcl.Pos{Line: 4, Column: 14},
 				},
+				Source: source,
 			},
 			"bar": {
 				Root: true,
@@ -203,6 +210,7 @@ func Test_NewModuleRunners_modVars(t *testing.T) {
 					Start:    hcl.Pos{Line: 5, Column: 9},
 					End:      hcl.Pos{Line: 5, Column: 14},
 				},
+				Source: source,
 			},
 		}
 		opts := []cmp.Option{cmpopts.IgnoreFields(hcl.Pos{}, "Byte")}
@@ -452,8 +460,7 @@ func (r *testRule) Link() string {
 
 func Test_EmitIssue(t *testing.T) {
 	sources := map[string]string{
-		"test.tf":   "foo = 1",
-		"module.tf": "bar = 2",
+		"test.tf": "foo = 1",
 	}
 
 	parseExpr := func(in string) hcl.Expression {
@@ -651,7 +658,7 @@ func Test_EmitIssue(t *testing.T) {
 			Module: &moduleConfig{
 				currentExpr: parseExpr("var.foo"),
 				variables: map[string]*moduleVariable{
-					"foo": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 1}}},
+					"foo": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 1}}, Source: []byte("baz = 3")},
 				},
 			},
 			Expected: Issues{
@@ -666,7 +673,7 @@ func Test_EmitIssue(t *testing.T) {
 						{Filename: "module.tf", Start: hcl.Pos{Line: 1}},
 						{Filename: "test.tf", Start: hcl.Pos{Line: 1}},
 					},
-					Source: []byte("bar = 2"),
+					Source: []byte("baz = 3"),
 				},
 			},
 			Applied: true,
@@ -697,8 +704,8 @@ func Test_EmitIssue(t *testing.T) {
 			Module: &moduleConfig{
 				currentExpr: parseExpr(`"${var.foo}-${var.bar}"`),
 				variables: map[string]*moduleVariable{
-					"foo": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 1}}},
-					"bar": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 3}}},
+					"foo": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 1}}, Source: []byte("baz = 3")},
+					"bar": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 3}}, Source: []byte("baz = 3")},
 				},
 			},
 			Expected: Issues{
@@ -713,7 +720,7 @@ func Test_EmitIssue(t *testing.T) {
 						{Filename: "module.tf", Start: hcl.Pos{Line: 1}},
 						{Filename: "test.tf", Start: hcl.Pos{Line: 1}},
 					},
-					Source: []byte("bar = 2"),
+					Source: []byte("baz = 3"),
 				},
 				{
 					Rule:    &testRule{},
@@ -726,7 +733,7 @@ func Test_EmitIssue(t *testing.T) {
 						{Filename: "module.tf", Start: hcl.Pos{Line: 3}},
 						{Filename: "test.tf", Start: hcl.Pos{Line: 1}},
 					},
-					Source: []byte("bar = 2"),
+					Source: []byte("baz = 3"),
 				},
 			},
 			Applied: true,
@@ -742,8 +749,8 @@ func Test_EmitIssue(t *testing.T) {
 			Module: &moduleConfig{
 				currentExpr: parseExpr(`"${var.foo}-${var.bar}"`),
 				variables: map[string]*moduleVariable{
-					"foo": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 1}}},
-					"bar": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 3}}},
+					"foo": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 1}}, Source: []byte("baz = 3")},
+					"bar": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 3}}, Source: []byte("baz = 3")},
 				},
 			},
 			Annotations: map[string]Annotations{
@@ -772,7 +779,7 @@ func Test_EmitIssue(t *testing.T) {
 						{Filename: "module.tf", Start: hcl.Pos{Line: 3}},
 						{Filename: "test.tf", Start: hcl.Pos{Line: 1}},
 					},
-					Source: []byte("bar = 2"),
+					Source: []byte("baz = 3"),
 				},
 			},
 			Applied: false,
@@ -789,7 +796,7 @@ func Test_EmitIssue(t *testing.T) {
 			Module: &moduleConfig{
 				currentExpr: parseExpr("var.foo"),
 				variables: map[string]*moduleVariable{
-					"foo": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 1}}},
+					"foo": {Root: true, DeclRange: hcl.Range{Filename: "module.tf", Start: hcl.Pos{Line: 1}}, Source: []byte("baz = 3")},
 				},
 			},
 			Expected: Issues{
@@ -805,7 +812,7 @@ func Test_EmitIssue(t *testing.T) {
 						{Filename: "test.tf", Start: hcl.Pos{Line: 1}},
 					},
 					Fixable: false,
-					Source:  []byte("bar = 2"),
+					Source:  []byte("baz = 3"),
 				},
 			},
 			Applied: true,
