@@ -139,6 +139,7 @@ func NewModuleRunners(parent *Runner) ([]*Runner, error) {
 					modVars[varName] = &moduleVariable{
 						Root:      true,
 						DeclRange: attribute.Expr.Range(),
+						Source:    parent.Sources()[attribute.Expr.Range().Filename],
 					}
 				} else {
 					parentVars := []*moduleVariable{}
@@ -246,7 +247,7 @@ func (r *Runner) EmitIssue(rule Rule, message string, location hcl.Range, fixabl
 				Range:   modVar.DeclRange,
 				Fixable: false, // Issues are always not fixable in called modules.
 				Callers: append(modVar.callers(), location),
-				Source:  r.Sources()[modVar.DeclRange.Filename],
+				Source:  modVar.Source,
 			})
 			if !applied {
 				allApplied = false

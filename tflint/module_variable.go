@@ -11,6 +11,8 @@ type moduleVariable struct {
 	Parents   []*moduleVariable
 	Callers   []*moduleVariable
 	DeclRange hcl.Range
+	// Source is the file that DeclRange refers to, as it was when the runner was built.
+	Source []byte
 }
 
 func (m *moduleVariable) roots() []*moduleVariable {
