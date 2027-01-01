@@ -180,6 +180,7 @@ func EmptyConfig() *Config {
 // JSON files use HCL-compatible JSON syntax, following Terraform's .tf.json conventions.
 // For steps 1-2, if the file does not exist, an error will be returned immediately.
 // For steps 3-6, each step is tried in order until a file is found or all fail.
+// For steps 3-4, if the file exists but cannot be opened, an error will be returned.
 //
 // It also automatically enables bundled plugin if the "terraform"
 // plugin block is not explicitly declared.
@@ -224,6 +225,8 @@ func LoadConfig(fs afero.Afero, file string) (*Config, error) {
 			return nil, err
 		}
 		return cfg.enableBundledPlugin(), nil
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("failed to load file: %w", err)
 	}
 	log.Printf("[INFO] file not found")
 
@@ -236,6 +239,8 @@ func LoadConfig(fs afero.Afero, file string) (*Config, error) {
 			return nil, err
 		}
 		return cfg.enableBundledPlugin(), nil
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("failed to load file: %w", err)
 	}
 	log.Printf("[INFO] file not found")
 

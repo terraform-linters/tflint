@@ -855,6 +855,46 @@ config {
 	}
 }
 
+// unreadableFs is a file system where opening the file with the given name is not permitted.
+type unreadableFs struct {
+	afero.Fs
+	name string
+}
+
+func (f unreadableFs) Open(name string) (afero.File, error) {
+	if name == f.name {
+		return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrPermission}
+	}
+	return f.Fs.Open(name)
+}
+
+func TestLoadConfig_unreadable(t *testing.T) {
+	tests := []struct {
+		file    string
+		wantErr bool
+	}{
+		{file: ".tflint.hcl", wantErr: true},
+		{file: ".tflint.json", wantErr: true},
+		// The home directory may belong to another user, e.g. in containers
+		{file: "/root/.tflint.hcl", wantErr: false},
+		{file: "/root/.tflint.json", wantErr: false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.file, func(t *testing.T) {
+			t.Setenv("HOME", "/root")
+
+			_, err := LoadConfig(afero.Afero{Fs: unreadableFs{Fs: afero.NewMemMapFs(), name: test.file}}, "")
+			if test.wantErr && !errors.Is(err, os.ErrPermission) {
+				t.Fatalf("expected a permission error, but got %v", err)
+			}
+			if !test.wantErr && err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestMerge(t *testing.T) {
 	file1, diags := hclsyntax.ParseConfig([]byte(`foo = "bar"`), "test.hcl", hcl.Pos{})
 	if diags.HasErrors() {
