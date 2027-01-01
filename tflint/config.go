@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -76,6 +77,9 @@ const (
 	signatureModePGP         = "pgp"
 	signatureModeNone        = "none"
 )
+
+// A plugin name is part of the file name of its executable.
+var validPluginName = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 var validPluginSignatures = []string{
 	signatureModeAuto,
@@ -694,8 +698,8 @@ func (c *Config) ValidateRules(rulesets ...RuleSet) error {
 }
 
 func (c *PluginConfig) validate() error {
-	if !isPathElement(c.Name) {
-		return fmt.Errorf(`plugin "%s": name is invalid. Must not be a path`, c.Name)
+	if !validPluginName.MatchString(c.Name) {
+		return fmt.Errorf(`plugin "%s": name is invalid. Must only contain letters, digits, hyphens, and underscores`, c.Name)
 	}
 
 	if c.Version != "" && c.Source == "" {
@@ -735,7 +739,7 @@ func (c *PluginConfig) validate() error {
 }
 
 // isPathElement returns whether s is a single element of a file path.
-// The source, version, and name of a plugin are joined to form its installation path.
+// The source and version of a plugin are joined to form its installation path.
 func isPathElement(s string) bool {
 	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\`)
 }
