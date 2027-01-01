@@ -358,7 +358,7 @@ plugin "../foo" {
 }`,
 			},
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != `plugin "../foo": name is invalid. Must not be a path`
+				return err == nil || err.Error() != `plugin "../foo": name is invalid. Must only contain letters, digits, hyphens, and underscores`
 			},
 		},
 		{
@@ -371,7 +371,20 @@ plugin "..\\foo" {
 }`,
 			},
 			errCheck: func(err error) bool {
-				return err == nil || err.Error() != `plugin "..\foo": name is invalid. Must not be a path`
+				return err == nil || err.Error() != `plugin "..\foo": name is invalid. Must only contain letters, digits, hyphens, and underscores`
+			},
+		},
+		{
+			name: "plugin with dot in name",
+			file: "plugin_with_dot_in_name.hcl",
+			files: map[string]string{
+				"plugin_with_dot_in_name.hcl": `
+plugin "foo.bar" {
+    enabled = true
+}`,
+			},
+			errCheck: func(err error) bool {
+				return err == nil || err.Error() != `plugin "foo.bar": name is invalid. Must only contain letters, digits, hyphens, and underscores`
 			},
 		},
 		{
