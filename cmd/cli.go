@@ -72,7 +72,8 @@ func (cli *CLI) Run(args []string) int {
 		color.NoColor = false
 		cli.formatter.NoColor = false
 	}
-	if opts.NoColor {
+	// The coordinator escapes control characters in the stderr of workers, so they never colorize it.
+	if opts.NoColor || opts.ActAsWorker {
 		color.NoColor = true
 		cli.formatter.NoColor = true
 	}

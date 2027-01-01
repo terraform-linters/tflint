@@ -108,7 +108,7 @@ func TestFindWorkingDirs(t *testing.T) {
 	}
 }
 
-func TestRun_workerErrorIgnoresConfigFormat(t *testing.T) {
+func TestRun_workerError(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{
 		".tflint.hcl": "config {\n  format = \"compact\"\n}\n",
@@ -132,5 +132,8 @@ func TestRun_workerErrorIgnoresConfigFormat(t *testing.T) {
 	}
 	if !strings.Contains(errStream.String(), "Failed to load the root module") {
 		t.Errorf("error is missing from stderr. stdout=%q stderr=%q", outStream, errStream)
+	}
+	if strings.Contains(errStream.String(), "\x1b") {
+		t.Errorf("stderr of a worker is colorized: %q", errStream)
 	}
 }
